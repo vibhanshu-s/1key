@@ -1,0 +1,398 @@
+# 1Key
+
+Save website logins and API keys once. Let AI agents **use** them without ever
+**seeing** them. Everything stays on this computer behind one passphrase.
+
+> **Early release.** 1Key passes its own tests, but it has not been used with real
+> accounts yet and no outside security expert has reviewed it. Start with a login or
+> key that you can replace. Details: [docs/FINAL_REVIEW.md](docs/FINAL_REVIEW.md).
+
+## Start
+
+1. [Download 1Key for Windows](https://github.com/vibhanshu-s/1key/releases/latest),
+   and double-click it. Windows does not know the publisher yet and may show a
+   blue warning: see [Install](#install).
+2. Choose a passphrase, and save the backup codes it shows you. That is the
+   whole setup: no account, no sign-up.
+3. Click **Add**, paste a website link, choose login or API key, and enter it.
+4. On the **Agents** page, click **Connect** next to your coding agent (Claude
+   Code, Codex, Cursor, VS Code, OpenCode, Gemini CLI or Windsurf) and restart
+   that agent. 1Key adds only its own entry to the agent's settings file. For
+   any other MCP client the page shows what to add by hand.
+
+1Key asks for your passphrase **once after each start of the computer**. You can
+close the window, or minimise it to the system tray: 1Key stays ready for your
+agents, and its icon in the tray opens the window again. **Lock** or **Quit** in
+the tray menu, or in the window, ends that.
+
+1Key itself needs no internet: opening it, saving and changing keys and logins,
+and backups all work offline. Only what an agent does with a website or API
+needs a connection.
+
+Then just ask your agent, for example "check my open orders on shop.example".
+The first time it wants to use something, 1Key shows you which agent and which
+website, and asks for your passphrase to allow it. You can allow several items at once.
+
+**Backup codes** open 1Key on this computer if you forget the passphrase. Any one
+of the six works; you then choose a new passphrase and get new codes. Keep them
+away from the computer: whoever has a code and your files can open 1Key.
+
+**Make a backup** (Settings, or the button 1Key shows you) and copy the file to
+a USB stick or your cloud storage. It is encrypted and opens only with your
+passphrase. On a new computer, start 1Key and choose **I have a backup**. You
+can change your passphrase in Settings; older backups keep the old one. Backup
+codes are not in the backup file: it needs the passphrase.
+
+**Nothing is sent anywhere** by 1Key itself: no account, updates or statistics.
+It connects only to websites you saved, when an agent you allowed uses them. The
+**Activity** page lists each website it connected to. (A website opened for a
+sign-in can load parts from other sites, as in any browser.)
+
+Needs 64-bit Windows and Chrome, Edge or Brave for its window. **Only Windows is
+released.** The code also builds for Linux (terminal only, see
+[docs/LINUX.md](docs/LINUX.md)) and macOS, but nobody has run those.
+
+## What an agent can do
+
+```
+agent --MCP--> 1key mcp --> 1Key app --> website or API
+                            adds the key, or types the login itself
+```
+
+| Tool | What it does | What the agent gets |
+|---|---|---|
+| `list_accounts` | Lists what is saved | Names and websites only |
+| `api_request` | Calls an API with a saved key | The answer, with the key removed |
+| `sign_in` | Opens the website in a private window and signs in | The page, with the login removed |
+| `page` | Reads, clicks and types on that page | The page, with the login removed |
+
+* A key only ever goes to its own API address. A login is only ever typed into
+  the sign-in form behind the link you saved: a form with one name and one
+  password, sent to the same website.
+* Permission is per agent and per item, and ends when the agent closes or 1Key
+  locks. Allowing needs your passphrase, because programs can click buttons.
+* Until the computer restarts, 1Key stays unlocked in memory, also while the
+  computer sleeps or its window is closed. In Settings you can have it lock
+  after some time without use, or when you close the window. An agent still
+  needs your passphrase for each new item.
+* **Two-factor (2FA):** 1Key enters the username and password, then stops at the
+  2FA step and tells the agent to have you finish it. You type the one-time code
+  yourself in the window 1Key opened; then the agent reads the page again. 1Key
+  never stores a 2FA secret and never types a code.
+* If a website asks for a puzzle, or has an unusual sign-in form, finish it
+  yourself in the window 1Key opened. Some websites block automated sign-in;
+  1Key cannot change that.
+* Once saved, nothing can be shown again, not even to you: only changed or
+  removed.
+
+## What it does not protect against
+
+* **What an allowed agent does.** After you allow it with your passphrase, the agent can act on
+  that website or API as you. It just can't take the login or key with it.
+* **An administrator-level program, a keylogger, or a replaced 1Key.** No
+  password manager can stop those on the same computer. Don't run agents as
+  administrator.
+* **A malicious program that attacks the sign-in window itself.** 1Key closes
+  the window's memory and threads to ordinary programs, and gives the web page a stand-in
+  instead of your password; the real one is put in as the request leaves. A
+  program made to hijack a running browser at just the right moment, or to take
+  screenshots, can still see your username and the page after sign-in. (The 1Key
+  window, where you type your passphrase, does not appear in screenshots on
+  Windows, not even your own.) A few websites work on the
+  password inside the page before sending it; 1Key does not sign in there, and
+  you type the password in its window yourself. A website that prints your
+  password back on its page puts it there itself; 1Key cannot prevent that. API keys never enter that window, so prefer
+  them where a website offers them.
+* **A fake 1Key window.** Any program can draw a window that looks like 1Key
+  and ask for your passphrase. Only type it in the window that opened when you
+  started 1Key, and be suspicious if one appears when no agent is working.
+* **A forgotten passphrase without a backup code.** Nobody can recover it. On the opening screen,
+  *I can't open it* lets you restore a backup or start again empty. What was
+  there is moved to a `set-aside-` folder in 1Key's data folder, not deleted.
+  To go back to it, close 1Key and swap the files in that folder with those next
+  to it.
+* **Damaged files.** 1Key says so when it opens and offers the same two ways out.
+  If only the settings file (`onekey.json`) is damaged, the settings start again
+  at their defaults and your items stay.
+* **"Another program uses its port".** Close 1Key, open a terminal in the folder
+  of `1key.exe` and run `1key port 4778` (or another number).
+
+No outside security expert has reviewed 1Key yet. Details, tests and known
+weaknesses: [docs/SECURITY.md](docs/SECURITY.md).
+
+---
+
+# 1Key in the terminal
+
+The rest of this page is the command-line way, which works with the same saved
+items: `1key run`, `1key exec -- <program>`, `1key use`.
+
+## How it works
+
+```
+your agent --(placeholder 1k_...)--> 1Key proxy on 127.0.0.1 --(real key, HTTPS)--> api.openai.com
+                                     swaps the placeholder for the real key,
+                                     only for that key's allow-listed host
+```
+
+* `1key add openai` stores the real key (typed at a hidden prompt or piped on
+  stdin, never on the command line), encrypted with a key derived from your
+  passphrase (Argon2id + AES-256-GCM envelope encryption).
+* `1key use .` writes the placeholder and a local base URL into the project's
+  `.env` (for example `OPENAI_API_KEY=1k_…` and
+  `OPENAI_BASE_URL=http://127.0.0.1:4777/openai/v1`) and makes sure `.env` is
+  in `.gitignore`. It never writes a real key anywhere.
+* `1key run` starts the proxy (127.0.0.1 only) and a local dashboard. While
+  it is unlocked, the key-encryption key is held in its memory, so any key can
+  be decrypted on demand; lock it (`1key lock`) when you're not working. When a
+  request arrives with a valid placeholder, 1Key puts the real key into the
+  provider's auth header and sends the request **only** to that key's host
+  over TLS. Everything else is refused: unknown, revoked or expired
+  placeholders, other hosts, redirects, and placeholders smuggled elsewhere in
+  the request. If the provider ever echoes your key back, 1Key scrubs it from
+  the response.
+* Every call is recorded in a signed, hash-chained audit log (provider,
+  project, status, bytes): no keys, no request bodies.
+
+Supported out of the box: **OpenAI, Anthropic, Google Gemini, OpenRouter**,
+plus any **custom HTTPS host** with any of these key types (`--auth`):
+
+| `--auth` | 1Key sends | Use for |
+|---|---|---|
+| `bearer` (default) | `Authorization: Bearer <key>` | most APIs |
+| `basic` | `Authorization: Basic base64(username:key)`; put the username in the **Username for this key** box and the token in the key box (or type `username:key` in one box) | Kaggle (old key), older APIs |
+| `x-api-key` / `x-goog-api-key` | that header | Anthropic- / Google-style APIs |
+| `header:<Name>` | `<Name>: <key>` (unsafe names such as Host or Cookie are refused) | APIs with their own header |
+| `query:<name>` | `?<name>=<key>` on the URL | APIs that only take a key in the URL (the provider may log URLs, so prefer a header) |
+
+Example: `1key add custom --name kaggle --host www.kaggle.com --auth basic`, then
+paste `your_username:your_key`. `1key use .` writes `ONEKEY_KAGGLE_API_KEY`
+(placeholder) and `ONEKEY_KAGGLE_BASE_URL`; your tool must send the placeholder in
+the key's slot (or in `Authorization: Bearer`) to that base URL.
+
+## Install
+
+Get `1key-v0.1.0-windows-amd64.exe` from the
+[releases page](https://github.com/vibhanshu-s/1key/releases/latest). There is no
+installer. For the terminal, rename it to `1key.exe` and put it on your PATH.
+
+**Check the download.** In PowerShell, in the folder of the file:
+
+```powershell
+Get-FileHash .\1key-v0.1.0-windows-amd64.exe -Algorithm SHA256
+```
+
+The result must be the value in `SHA256SUMS` on the releases page. This shows
+that the file arrived whole. It does not prove who made it: 1Key has no paid
+code-signing certificate, so Windows says "unknown publisher". If you are
+unsure, build it yourself; with the same Go version you get the same file:
+
+```sh
+sh scripts/build-1key-dist.sh
+```
+
+## Two-minute quickstart
+
+```sh
+1key init                 # choose a passphrase
+1key run                  # keep this terminal open (asks for the passphrase)
+# in another terminal:
+1key add openai           # your passphrase, then paste the key (both hidden)
+cd ~/code/my-app
+1key exec -- opencode     # recommended: virtual key only for this agent, no file
+# or: 1key use .          # writes virtual keys into .env for this session
+```
+
+Then start your agent from that project so it picks up `.env`.
+
+On macOS/Linux load `.env` with `set -a; . ./.env; set +a` (or direnv). On Windows PowerShell load it with:
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^[A-Z_][A-Z0-9_]*=' } | ForEach-Object { $k,$v = $_ -split '=',2; Set-Item "env:$k" $v }
+```
+
+| Agent | What to do after `1key use .` |
+|---|---|
+| **OpenCode** | Load `.env` into your shell (see the snippet above; or direnv), then start `opencode` in the project. Its OpenAI and Anthropic providers read `OPENAI_API_KEY`/`OPENAI_BASE_URL` and `ANTHROPIC_API_KEY`/`ANTHROPIC_BASE_URL`. |
+| **Claude Code** | Load `.env` into your shell (see the snippet above), then run `claude`. It uses `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`. |
+| **Cursor** | Settings → Models: paste the `OPENAI_API_KEY` placeholder as the OpenAI API key and set "Override OpenAI Base URL" to the `OPENAI_BASE_URL` value. Cursor features that run on Cursor's servers cannot reach your local proxy; use 1Key for the tools and scripts you run locally. |
+| **Codex CLI** | Load `.env` (see the snippet above), then run `codex`. It honours `OPENAI_API_KEY` and `OPENAI_BASE_URL`. |
+| Your own code | Any OpenAI / Anthropic / Gemini / OpenRouter SDK that reads the standard env vars works unchanged. |
+
+More: `1key list`, `1key rotate openai`, `1key revoke openai`,
+`1key use . --expires 2h`, `1key audit --verify`, `1key dashboard`,
+`1key doctor . --fix` (finds real keys in your project and moves them into 1Key).
+
+## Verify network silence yourself
+
+1Key opens two listening sockets, both on `127.0.0.1`: the proxy (default
+port 4777) and the dashboard (random port). It makes **no** outbound
+connection until your agent calls the proxy. Get the process id from
+`1key status`, then:
+
+```sh
+# Windows
+netstat -ano | findstr <pid>
+# macOS
+lsof -nP -i -a -p <pid>
+# Linux
+sudo ss -tnp | grep "pid=<pid>,"   # without sudo, Linux does not say whose they are
+```
+
+You should see only `127.0.0.1` listeners (plus local connections from the
+CLI or your browser), and connections to your provider's host only while one
+of your agent's requests is in flight. `1key doctor` also checks that the
+proxy is not reachable from your machine's own network addresses. This is
+tested in `TestOneKeyNetworkSilence_PRVR01` and documented in
+`docs/EGRESS_INVENTORY.md`.
+
+## Threat model in plain English
+
+**1Key protects against:**
+
+* An agent (or a prompt-injected tool) **reading and exfiltrating your key**:
+  it only ever sees a placeholder, which is worthless off your machine.
+* Keys **committed to git or pasted into chats/logs**: `.env` only holds
+  placeholders, and `.env` is git-ignored automatically.
+* A placeholder being used to **send your key somewhere else**: the key only
+  ever goes to the one allow-listed host for that key, over verified TLS;
+  redirects and other hosts are refused.
+* A malicious **web page** talking to the local proxy or dashboard: browser
+  origins, DNS-rebinding Host headers and cross-site requests are rejected,
+  and the dashboard needs a one-time login link plus a CSRF token.
+* A stolen **laptop disk or backup**: keys are encrypted at rest under your
+  passphrase.
+
+**1Key does NOT protect against:**
+
+* **Use (not theft) while unlocked.** An agent with a shell on your machine
+  can call the proxy while 1Key is unlocked, and so can spend your quota. It
+  just can't take the key with it. Lock 1Key (`1key lock`) or stop it when
+  you're not working, use `--expires`, and watch `1key audit`.
+* **An administrator-level program, or determined malware.** 1Key refuses
+  other programs access to its memory, but administrators can override that.
+  Malware under your own account can still log your keystrokes, replace the
+  `1key` program, or read `run.json` (the local control token) to *use* keys.
+  Don't run agents as administrator.
+* **A weak passphrase.** Argon2id slows guessing; it cannot fix "password1".
+* **Provider-side issues.** If the provider leaks or logs your key, 1Key
+  can't help. Rotate keys at the provider if you suspect a leak.
+
+## Strict mode: no `.env`, keys locked to one program
+
+Every virtual key is temporary: `.env` ones last 12 hours at most by default
+(`--expires`, up to 7 days) and all of them end when 1Key locks or stops; run
+`1key use` again afterwards. A saved real key can never be displayed, only
+edited (replaced) or expired.
+
+`.env` placeholders are convenient, but any program running as you can read
+`.env` and use the placeholder while 1Key is unlocked. Strict mode removes that.
+Keep `1key run` open in another terminal, and add at least one key with
+`1key add` first. The launched program gets the same placeholder and base-URL
+environment variables that `1key use` writes to `.env`, but only in its own
+environment (no file is written):
+
+```sh
+1key exec -- opencode              # or: 1key exec --max-requests 500 --rate 60 -- claude
+1key exec -- cmd /c set OPENAI_    # harmless check on Windows: shows the run-only variables
+1key wrap opencode                 # prints a shell function so plain `opencode` does the above
+```
+
+* **Nothing on disk.** The run key exists only in 1Key's memory and in the
+  launched program's environment. Other programs running as you can read a
+  process's environment, which is why the next point matters.
+* **Bound to that program.** For every request, 1Key asks the operating system
+  which process opened the connection. Only the program `1key exec` launched,
+  or its child processes, are served. A copied run key used from any other
+  program gets `403 wrong_process`.
+* **Ends with the program.** The key stops working when the program exits,
+  when you run `1key revoke --run <id>` or `1key lock`, or at its expiry
+  (default 12h).
+* **Limits.** `--max-requests N` (a total) and `--rate N` (per minute) apply to
+  each key in the run.
+
+**What strict mode does not stop** (it would need a separate OS account or a
+sandbox for the agent):
+
+* a program running as you that reads 1Key's `run.json` control token and asks
+  1Key for its own run, or uses the control API in other ways;
+* a program running as you that deliberately attacks the agent: debugging or
+  injecting code into it, or (on Windows) starting a process that claims the
+  agent as its parent;
+* anything the agent's own child processes do (package install scripts,
+  tools it runs): they are trusted like the agent;
+* administrators and root.
+
+So strict mode stops a leaked or copied key from being used anywhere else.
+It does not make a malicious program running as you harmless.
+Supported on Windows and Linux; on other systems `1key exec` refuses to
+start (use `1key use`).
+
+## Honest limitations of v0.1.0
+
+* Single user, single machine: **no teams, no remote/server mode.**
+* Policies are only: a host allow-list per key, virtual keys that always expire,
+  revoke, and (strict mode) request budgets and rate limits. **No spend
+  limits** (1Key does not read provider bills).
+* Passphrase protection only; the OS credential-store provider is not
+  included. **No hardware-backed claims.**
+* One key per provider per project (`OPENAI_*` points at one key).
+* `1key remove` revokes the key and deletes it from 1Key's lists; the
+  encrypted copy in the vault database is overwritten. Delete the key at your
+  provider too: 1Key cannot switch it off there.
+* WebSocket/realtime APIs are not proxied.
+* On Windows, 1Key gives its data folder and files a protected DACL with only
+  your account and SYSTEM (no inherited ACEs); administrators and processes
+  running as you retain the access described under "1Key does NOT protect
+  against".
+
+---
+
+# For developers
+
+| Read | For |
+|---|---|
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | The parts and how a request passes through them |
+| [API](docs/API.md) | Commands, agent tools, local endpoints, errors |
+| [SECURITY](docs/SECURITY.md) | What is protected, how, by which test, and what is not |
+| [TESTING](docs/TESTING.md) | How to run the tests, and what has never been run |
+| [MAINTENANCE](docs/MAINTENANCE.md) | Changing, building and releasing |
+| [DEPENDENCIES](docs/DEPENDENCIES.md), [SBOM](docs/SBOM.md) | What is used and why |
+| [EGRESS_INVENTORY](docs/EGRESS_INVENTORY.md) | Every connection 1Key makes |
+
+## Checks
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/check.ps1
+```
+
+```sh
+sh scripts/check.sh
+```
+
+Both build, vet and test on this computer, then build and vet for windows/amd64,
+linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64. The second part only
+compiles. On Linux and macOS no test has been run: Linux OFD file locks and
+Unix permission tests are NOT RUN. Details: [docs/TESTING.md](docs/TESTING.md) and
+[docs/CROSS_PLATFORM_CHECKS.md](docs/CROSS_PLATFORM_CHECKS.md).
+
+One rule is checked by a test: `internal/gateway`, which talks to the internet,
+must not import `internal/vault` or `internal/store`, not even through another
+package. The check uses `go list` for each build context (windows/amd64,
+linux/amd64, linux/arm64, darwin/arm64) with the default build tags; other
+systems and tags are not covered.
+
+## Toolchain
+
+A stable Go 1.27.5 or newer is required. `go.mod` has `go 1.27.1` as the language
+minimum and pins `toolchain go1.27.5`; the scripts set `GOTOOLCHAIN=local`, so
+no toolchain is downloaded by itself. Module dependencies are pinned in `go.mod`
+and `go.sum`: `modernc.org/sqlite v1.64.0` (the datastore),
+`golang.org/x/crypto v0.62.0` (Argon2id) and `golang.org/x/sys v0.51.0` (Windows
+calls). Indirect dependencies are pinned there too and listed in
+[docs/SBOM.md](docs/SBOM.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The parts inside the program have licenses of their
+own: [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

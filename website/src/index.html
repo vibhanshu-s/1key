@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1Key: let AI agents use your logins without seeing them</title>
+<meta name="description" content="1Key signs in and calls APIs for your AI agent, so passwords and keys stay encrypted on your Windows computer. Early release.">
+<meta name="theme-color" content="#252422">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Let AI agents use your logins without seeing them">
+<meta property="og:description" content="1Key signs in and calls APIs for your agent. Passwords and keys stay encrypted on your computer.">
+{{SOCIAL}}
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="img/touch-icon.png">
+<link rel="preload" href="fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="js.js"></script>
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><picture><img src="img/1key-on-dark.svg" alt="1Key" width="117" height="33"></picture></a>
+    <nav aria-label="Main"><a href="#demo">Demo</a><a href="#setup">Setup</a><a href="#questions">Questions</a></nav>
+    <a class="btn small" href="#download"><span>Download</span></a>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap">
+    <h1 data-type>Your AI agent gets in. <br>Your password stays&nbsp;secret.</h1>
+    <div class="actions"><a class="btn" href="#download"><span>Download for Windows</span></a><a class="btn ghost" href="media/1key-demo.mp4" data-play><span>Watch the demo</span></a></div>
+  </div>
+</section>
+
+<section class="demo" id="demo" aria-label="Demo video">
+  <div class="screen">
+    <video class="loop" muted loop playsinline preload="metadata" poster="img/intro.jpg" width="1920" height="1080" aria-label="Silent preview: an agent asks to sign in, 1Key asks the owner, and the agent gets the page with the login removed."><source src="media/1key-intro-tall.mp4" type="video/mp4" media="(max-width: 640px)"><source src="media/1key-intro.mp4" type="video/mp4"></video>
+    <div class="screen-bar"><button class="round small" type="button" data-pause hidden aria-label="Pause preview"><i class="bars" aria-hidden="true"></i></button><a class="round" href="media/1key-demo.mp4" data-play aria-label="Watch the demo"><i class="tri" aria-hidden="true"></i></a></div>
+  </div>
+  <div class="wrap"><details id="demo-t"><summary>Read what happens in the video</summary><p>The video has music and on-screen text, and no speech. It shows the real app: choosing a passphrase, saving six backup codes, saving a website login and an API key, and connecting a coding agent. The agent then asks to sign in to a shop. 1Key shows which agent is asking and for which website, and the owner types the passphrase to allow it. The agent receives the orders page with the login removed. The same happens with an API that repeats the key in its answer. The activity page lists each use. The video ends with the limits: an allowed agent can act on the website as you, and no outside security expert has reviewed 1Key yet.</p></details></div>
+  <dialog class="player" aria-label="1Key demo video"><form method="dialog"><button class="btn ghost small"><span>Close</span></button></form><video controls preload="none" playsinline poster="img/poster.jpg" width="1920" height="1080" aria-describedby="demo-t"><source src="media/1key-demo.mp4" type="video/mp4"></video></dialog>
+</section>
+
+<section class="wrap say"><h2 data-type>1Key signs in and calls APIs for your AI&nbsp;agent. Passwords and keys stay encrypted on your computer.</h2></section>
+
+<section class="proof" aria-labelledby="proof-h">
+  <div class="wrap">
+    <h2 id="proof-h">The agent gets the answer, with your secret taken out.</h2>
+    <p class="intro">This is what 1Key passed to an agent in our demo recording, on a local test website with made-up data.</p>
+    <div class="tabs" role="tablist" aria-label="Example">
+      <button role="tab" id="t-login" aria-controls="p-login" aria-selected="true">Website login</button>
+      <button role="tab" id="t-api" aria-controls="p-api" aria-selected="false" tabindex="-1">API key</button>
+    </div>
+    <div class="pair" role="tabpanel" id="p-login" aria-labelledby="t-login">
+      <figure><figcaption>The website shows</figcaption><img src="img/shop.webp" width="1400" height="870" loading="lazy" alt="A test shop page listing three orders. Its header says: Signed in as sam@harbour.example."></figure>
+      <figure><figcaption>The agent receives</figcaption><pre tabindex="0">Signed in. Read the page to confirm.
+
+Harbour Shop Signed in as <mark>[REDACTED-BY-1KEY]</mark>
+# Your orders
+| 1042 | Desk lamp | Arrives Thursday
+| 1038 | USB-C cable | Out for delivery
+| 1017 | Notebook, A5 | Delivered</pre></figure>
+    </div>
+    <div class="pair" role="tabpanel" id="p-api" aria-labelledby="t-api">
+      <figure><figcaption>The API answers</figcaption><pre tabindex="0">{
+  "city": "Lisbon",
+  "now": "17 C, light rain",
+  "debug": {
+    "received_header":
+      "Bearer wx_demo_&hellip;"
+  }
+}</pre></figure>
+      <figure><figcaption>The agent receives</figcaption><pre tabindex="0">{
+  "city": "Lisbon",
+  "now": "17 C, light rain",
+  "debug": {
+    "received_header":
+      "Bearer <mark>[REDACTED-BY-1KEY]</mark>"
+  }
+}</pre></figure>
+    </div>
+  </div>
+</section>
+
+<section class="setup" id="setup" aria-labelledby="setup-h">
+  <div class="wrap"><h2 id="setup-h">Set it up once.</h2><p class="intro">Double-click <code>1key.exe</code>. There is no installer and no account.</p></div>
+  <div class="walk"><ol class="rail" tabindex="0" aria-label="Setup, shown in four screens">
+    <li><picture><img src="img/setup_ready.webp" width="928" height="1400" loading="lazy" alt="Choosing a passphrase, with a strength meter that says Strong."></picture><h3>Choose a passphrase</h3><p>You type it once after each start of the computer. Six backup codes cover you if you forget it.</p></li>
+    <li><picture><img src="img/add3_ready.webp" width="928" height="1400" loading="lazy" alt="Saving a login: username, password and a name."></picture><h3>Save a login or API key</h3><p>Paste a website link and fill in the details. After that you can change or remove them, but not view them.</p></li>
+    <li><picture><img src="img/agents_on.webp" width="928" height="1400" loading="lazy" alt="The Agents page. Claude Code is set up; Codex, Cursor and VS Code each have a Connect button."></picture><h3>Connect your agent</h3><p>1Key can add itself to Claude Code, Codex, Cursor, VS Code, OpenCode, Gemini CLI and Windsurf.</p><ul class="soft" aria-hidden="true"><li><img src="img/logo/claude.svg" alt="" width="26" height="26"></li><li><img src="img/logo/codex.svg" alt="" width="26" height="26"></li><li><img src="img/logo/cursor.svg" alt="" width="26" height="26"></li><li><img src="img/logo/vscode.svg" alt="" width="26" height="26"></li><li><img src="img/logo/opencode.svg" alt="" width="26" height="26"></li><li><img src="img/logo/gemini.svg" alt="" width="26" height="26"></li><li><img src="img/logo/windsurf.svg" alt="" width="26" height="26"></li></ul></li>
+    <li><picture><img src="img/ask.webp" width="928" height="1400" loading="lazy" alt="1Key asks whether a coding agent may use the saved shop login. It names the website and the program."></picture><h3>Ask for something</h3><p>Try &ldquo;check my open orders&rdquo;. 1Key asks you the first time an agent wants each item.</p></li>
+  </ol></div>
+</section>
+
+<section class="wrap control" aria-labelledby="control-h">
+  <h2 id="control-h">You stay in charge of every use.</h2>
+  <div class="bento">
+    <div class="tile address"><picture><img src="img/key_card.webp" width="900" height="984" loading="lazy" alt="Saving an API key. 1Key says: This key will only ever be sent to api.openai.com."></picture><div><h3>One key, one address</h3><p>An API key is only sent to the address you saved it for. Redirects to other websites are refused.</p></div></div>
+    <div class="tile deep"><div><h3>A click is not enough</h3><p>Allowing an agent takes your passphrase, because other programs can click buttons too. Permission covers one agent and one item, and ends when the agent closes.</p></div><picture><img src="img/passphrase.webp" width="832" height="702" loading="lazy" alt="The 1Key question names the website and the program that asked, and has a field for your passphrase above the Allow button."></picture></div>
+    <div class="tile alone"><h3>1Key itself contacts nobody</h3><p>It has no account, updates or statistics. It connects to a website you saved when an agent you allowed uses it. A page opened for a sign-in can load parts from other sites, as in any browser.</p></div>
+    <div class="tile log"><div><h3>See what was used</h3><p>The Activity page lists the agent, the website and the time. Passwords, keys and page contents are never written down.</p></div><picture><img src="img/activity.webp" width="928" height="1400" loading="lazy" alt="The Activity page, listing the websites 1Key connected to and each use by an agent."></picture></div>
+  </div>
+</section>
+
+<section class="wrap terminal" aria-labelledby="term-h">
+  <div><h2 id="term-h">Prefer the terminal?</h2>
+  <p class="intro">Start a program with a temporary key that lives in memory and stops working when the program exits.</p></div>
+  <pre tabindex="0"><code>1key run                 <span># keep this open</span>
+1key add openai          <span># paste your key at a hidden prompt</span>
+1key exec -- claude      <span># give one program a temporary key</span></code></pre>
+</section>
+
+<section class="wrap faq" id="questions" aria-labelledby="faq-h">
+  <h2 id="faq-h">Questions</h2>
+  <div>
+    <details><summary>Does it run on Mac or Linux?</summary><p>Not yet. Those versions build, but nobody has run them, so only Windows is offered here.</p></details>
+    <details><summary>What do I need?</summary><p>64-bit Windows, and Chrome, Edge or Brave. 1Key uses one of them to draw its window and to sign in to websites, with a separate empty profile.</p></details>
+    <details><summary>What about two-factor codes?</summary><p>1Key enters the username and password, then stops. You type the code yourself in the window it opened, and the agent carries on. 1Key never stores a two-factor secret.</p></details>
+    <details><summary>Will it sign in everywhere?</summary><p>No. Some websites block automated sign-in, show a puzzle, or use an unusual form. You can finish those by hand in the 1Key window.</p></details>
+    <details><summary>What if I forget my passphrase?</summary><p>Any one of your six backup codes opens 1Key on this computer, and you then choose a new passphrase. Without the passphrase or a code, nobody can recover your data.</p></details>
+    <details><summary>What if my computer breaks?</summary><p>Make a backup file in Settings and keep a copy elsewhere. It is encrypted and opens with your passphrase. The backup codes do not open it.</p></details>
+  </div>
+</section>
+
+<section class="get" id="download" aria-labelledby="get-h">
+<div class="wrap"><div class="get-text">
+    <h2 id="get-h">Try 1Key on Windows.</h2>
+    <p class="lead"><strong>1Key is an early release, and no outside security expert has reviewed it.</strong> Start with something you can replace.</p>
+    <a class="btn" href="downloads/{{FILE}}" download><span>Download for Windows</span></a>
+    <p class="meta">{{SIZE}} MB, 64-bit. Needs Chrome, Edge or Brave.</p>
+  </div>
+  <picture><img src="img/agents_on.webp" width="928" height="1400" loading="lazy" alt="The Agents page: Claude Code is set up, and Codex, Cursor and VS Code each have a Connect button."></picture></div>
+</section>
+<section class="wrap check" aria-label="Check the download">
+  <details><summary>Check the file, and the Windows warning</summary>
+    <p>1Key is not code-signed yet, so Windows may say the publisher is unknown. To make sure you have the file we published, run this in PowerShell and compare the result:</p>
+    <pre tabindex="0"><code>Get-FileHash .\{{FILE}} -Algorithm SHA256</code></pre>
+    <p>It should be:</p><pre tabindex="0" class="hash"><code>{{SHA}}</code></pre>
+  </details>
+</section>
+</main>
+
+<footer><div class="wrap"><span class="brand"><picture><img src="img/1key-on-dark.svg" alt="1Key" width="117" height="33"></picture></span>{{LINKS}}<p>This page sets no cookies and loads nothing from other websites. Product names belong to their owners.</p></div></footer>
+</body>
+</html>

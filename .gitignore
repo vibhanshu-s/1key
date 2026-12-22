@@ -1,0 +1,35 @@
+
+# Go build artifacts
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+*.coverprofile
+coverage.txt
+coverage.html
+
+# Local Go workspace files
+go.work
+go.work.sum
+
+# Local environment / configuration (never commit secrets)
+.env
+.env.*
+*.local
+
+# Key/secret material must never be committed
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+/website/site/

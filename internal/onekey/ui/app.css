@@ -1,0 +1,252 @@
+/* Colours: #403d39 on every surface, #ccc5b9 for text, #eb5e28 for the action. The app looks the same whatever theme Windows uses.
+   Nothing gets its own shade of gray: thin lines separate things, and --lift marks only what is chosen, pointed at, or a letter tile.
+   Orange means the main action, the chosen tab, keyboard focus and the secret nobody reads. Its bar is cut at the logo's angle.
+   Orange is a fill, never small text: on this gray it is too faint to read. Text on it is --dark, the website's page colour.
+   Only a dialog and the toast cast a shadow.
+   Corners: 10px dialogs, 8px cards, 6px controls.
+   Type, Source Sans 3: 13 counts, 14 detail and labels, 16 text and names, 18 headings, 22 dialogs, 28 screens.
+   Light letters on dark gray look thinner, so they are a touch heavier and further apart. */
+@font-face { font-family: "Source Sans 3"; src: url("font.woff2") format("woff2"); font-weight: 200 900; font-display: block; }
+:root {
+  --ground: #403d39; --lift: #524e49; --dark: #252422; --orange: #eb5e28; --orange-lit: #f17a4c;
+  --ink: #ccc5b9; --muted: #b9b2a6; --line: #635f58; --edge: #989186; --danger: #f9b496;
+  --shadow: 0 16px 40px -12px rgba(20, 19, 18, .8);
+  --cut: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  --out: cubic-bezier(.16, 1, .3, 1);
+  font: 420 16px/1.55 "Source Sans 3", "Segoe UI", system-ui, sans-serif; letter-spacing: .004em; color-scheme: dark; accent-color: var(--orange); caret-color: var(--orange-lit);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+html { overflow-x: hidden; interpolate-size: allow-keywords; scrollbar-color: var(--line) transparent; }
+body { margin: 0; background: var(--ground); color: var(--ink); }
+::selection { background: var(--orange); color: var(--dark); }
+.hidden { display: none !important; }
+.store { position: absolute; width: 0; height: 0; } /* kept drawn: colour blends inside a hidden element are lost */
+:focus-visible { outline: 2px solid var(--orange-lit); outline-offset: 2px; }
+h1 { font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -.015em; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; line-height: 1.3; font-weight: 650; letter-spacing: -.005em; margin: 0 0 4px; }
+p { margin: 0; text-wrap: pretty; }
+em { font-style: normal; font-weight: 600; color: var(--ink); }
+.muted { color: var(--muted); max-width: 62ch; }
+.hint { color: var(--muted); font-size: 14px; }
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.logo { stroke: none; width: auto; display: block; }
+
+button { font: inherit; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--edge); border-radius: 6px; background: var(--ground); color: var(--ink); cursor: pointer; white-space: nowrap; }
+button:hover { border-color: var(--ink); }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: .5; cursor: default; transform: none; }
+button.primary { background: var(--orange); border-color: var(--orange); color: var(--dark); }
+button.primary:hover { background: var(--orange-lit); border-color: var(--orange); }
+button.primary:disabled { background: var(--orange); }
+button.danger { color: var(--danger); }
+button.big { min-height: 48px; padding: 10px 22px; font-size: 16px; }
+button.quiet { border-color: transparent; background: none; color: var(--muted); }
+button.quiet:hover { color: var(--ink); background: var(--lift); }
+input, select { font: inherit; width: 100%; min-width: 0; min-height: 44px; padding: 8px 13px; color: var(--ink); background: var(--ground); border: 1px solid var(--edge); border-radius: 6px; }
+input:hover, select:hover { border-color: var(--ink); }
+input::placeholder { color: var(--muted); opacity: 1; }
+input:focus, select:focus { outline: 2px solid var(--orange-lit); outline-offset: -1px; border-color: transparent; background: var(--ground); }
+label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; min-width: 0; }
+label input, label select { font-size: 16px; font-weight: 400; }
+.form-error { color: var(--danger); font-size: 14px; font-weight: 600; }
+.form-error:empty { display: none; }
+/* Working on it: the button keeps its words, a line runs under them. */
+form[aria-busy="true"] button[type="submit"] { position: relative; overflow: hidden; opacity: .8; }
+form[aria-busy="true"] button[type="submit"]::after { content: ""; position: absolute; left: 0; bottom: 0; width: 45%; height: 4px; background: currentColor; clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+
+/* Before the passphrase: the flat logo, small, above the form. */
+.gate { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-content: safe center; justify-items: center; gap: 12px; padding: 14px 18px 12px; background: var(--ground); }
+.gate .logo { color: var(--ink); }
+.gate .lockup { height: 30px; margin: 14px 0 10px; }
+.gate-card { width: min(420px, 100%); padding: 24px; display: grid; background: var(--ground); border: 1px solid var(--line); border-radius: 10px; }
+.gate-card form { display: grid; gap: 11px; }
+.gate-foot { color: var(--muted); font-size: 14px; text-align: center; text-wrap: balance; }
+.codes { margin: 0; padding: 12px 14px 12px 38px; background: var(--ground); border: 1px solid var(--line); border-radius: 8px; font: 14px/1.8 "Cascadia Mono", ui-monospace, Consolas, monospace; user-select: text; }
+.codes li::marker { color: var(--muted); }
+.code { font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; font-size: 14px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.note { font-size: 14px; background: var(--ground); border: 1px solid var(--orange); border-radius: 8px; padding: 10px 14px; }
+meter { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 0; background: none; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+meter::-webkit-meter-bar { border: 0; border-radius: 0; background: var(--line); height: 8px; }
+meter::-webkit-meter-optimum-value { background: var(--orange); }
+
+/* The window */
+header { width: 100vw; /* so the tabs stay put when a page needs a scrollbar */ position: sticky; top: 0; z-index: 5; background: var(--ground); border-bottom: 1px solid var(--line); }
+.bar, nav { width: min(620px, 100%); margin: 0 auto; padding-inline: 20px; }
+.bar { display: flex; align-items: center; gap: 10px; padding-top: 14px; }
+.bar .logo { height: 25px; }
+.icon { margin-left: auto; min-height: 38px; width: 38px; padding: 0; border-color: var(--line); background: none; color: var(--ink); }
+.icon:hover { background: var(--lift); border-color: var(--edge); }
+header :focus-visible { outline-color: var(--orange); }
+nav { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 10px; }
+nav button { min-height: 46px; padding: 0 4px 4px; border: 0; background: none; color: var(--muted); gap: 7px; }
+nav button:hover, nav button.active { color: var(--ink); }
+nav button:active { transform: none; }
+/* The orange stroke of the logo marks the page, and slides to the next one. */
+nav::after { content: ""; position: absolute; left: 20px; bottom: 0; width: calc((100% - 40px) / 4); height: 5px; background: linear-gradient(var(--orange), var(--orange)) center / 52px 100% no-repeat; clip-path: polygon(calc(50% - 21.5px) 0, calc(50% + 26px) 0, calc(50% + 21.5px) 100%, calc(50% - 26px) 100%); }
+nav:has([data-page="agents"].active)::after { transform: translateX(100%); }
+nav:has([data-page="activity"].active)::after { transform: translateX(200%); }
+nav:has([data-page="settings"].active)::after { transform: translateX(300%); }
+.count { min-width: 19px; padding: 0 5px; border-radius: 999px; background: var(--orange); color: var(--dark); font-size: 13px; line-height: 19px; font-weight: 650; text-align: center; }
+.app > main { max-width: 620px; margin: 0 auto; padding: 20px 20px 96px; overflow-x: clip; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 16px; }
+.page > h2, #other-access h2 { margin: 28px 0 10px; }
+.page > .muted { margin-bottom: 16px; }
+.page > .hint { margin: -4px 0 10px; }
+.more { margin-top: 14px; }
+.more .items, .more .card { margin-top: 8px; }
+.search { margin-bottom: 12px; background: var(--ground); }
+
+/* One list, ruled between rows. */
+.items { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); overflow: hidden; }
+.items:empty { display: none; }
+.item { display: flex; align-items: center; gap: 13px; padding: 12px 8px 12px 13px; }
+.item + .item { border-top: 1px solid var(--line); }
+.item.muted { max-width: none; padding: 16px; }
+.tile { width: 40px; height: 40px; flex: none; border-radius: 6px; display: grid; place-items: center; font-size: 17px; line-height: 1; font-weight: 600; background: var(--lift); color: var(--ink); }
+.tile.software { background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); }
+.tile.software svg { width: 24px; height: 24px; stroke: none; }
+.tile.software { overflow: hidden; }
+.tile.software svg:has([href="#l-codex"]) { width: 40px; height: 40px; } /* this logo brings its own tile */
+.what { min-width: 0; flex: 1; }
+.what b { display: block; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+.what span { color: var(--muted); font-size: 14px; line-height: 1.45; display: block; overflow-wrap: anywhere; }
+/* The bar stands for the secret: it is there, and nobody gets to read it. */
+#items .what b::after { content: ""; display: inline-block; width: 46px; height: 10px; margin-left: 9px; background: var(--orange); clip-path: var(--cut); vertical-align: 0; }
+.item .actions { display: flex; gap: 0; flex: none; }
+.item .actions button { min-height: 34px; padding: 4px 7px; font-size: 14px; }
+.item .actions button.primary { margin-right: 6px; padding-inline: 14px; background: none; border-color: var(--edge); color: var(--ink); }
+.item .actions button.primary:hover { background: var(--lift); border-color: var(--ink); }
+.item.live .what span::before, .item.ready .what span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 7px 0 1px; border-radius: 50%; border: 2px solid var(--ink); }
+.item.live .what span { color: var(--ink); font-weight: 600; }
+.item.live .what span::before { background: var(--ink); }
+.empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 34px 20px; background: var(--ground); border: 1px solid var(--line); border-radius: 8px; }
+.empty h2 { font-size: 22px; }
+.empty button { margin-top: 12px; }
+.expired { margin-top: 22px; }
+.expired .items { margin-top: 8px; }
+.expired .tile { filter: grayscale(1); opacity: .7; }
+summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 5px 0; display: flex; align-items: baseline; gap: 10px; }
+summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 2px 0 1px; border: solid; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(-45deg); }
+details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
+summary:hover { color: var(--ink); }
+
+.card { background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; margin-bottom: 10px; justify-items: start; }
+.card.deep { padding: 20px; }
+.card.deep .muted, .card.deep small { color: var(--muted); }
+.sent { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; display: grid; }
+.sent li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-weight: 600; overflow-wrap: anywhere; }
+.sent small { font-size: 14px; font-weight: 400; text-align: right; }
+.card.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.card .muted:empty { min-height: 2lh; } /* room for text on its way */
+.card.row select { width: auto; flex: none; min-height: 40px; }
+.card.row > div:first-child { min-width: 0; }
+.card.row > .actions { display: flex; gap: 8px; flex: none; }
+.card p { overflow-wrap: anywhere; }
+.card > .logo { height: 26px; margin: 4px 0 6px; }
+.note.bar { width: auto; margin: 0 0 14px; justify-content: space-between; gap: 14px; }
+pre { margin: 0; width: 100%; padding: 14px 16px; background: var(--ground); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font: 14px/1.55 "Cascadia Mono", ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 18px; margin: 0; width: 100%; font-size: 14px; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+
+.activity { list-style: none; margin: 0; padding: 4px 18px; background: var(--ground); border: 1px solid var(--line); border-radius: 8px; }
+.activity:empty { display: none; }
+.activity li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 16px; padding: 12px 0; }
+.activity li + li { border-top: 1px solid var(--line); }
+.activity span { font-weight: 600; overflow-wrap: anywhere; }
+.activity time { color: var(--muted); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.activity small { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; grid-column: 1; }
+
+dialog.dialog { width: min(416px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto; padding: 26px; border: 0; border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+dialog.dialog:not([open]) { pointer-events: none; }
+dialog.dialog::backdrop { background: rgba(37, 36, 34, .8); }
+dialog h2 { font-size: 22px; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+dialog form, .fields, dialog [data-for], dialog details[open] { display: grid; gap: 14px; }
+.dialog-text { color: var(--muted); overflow-wrap: anywhere; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.choice { display: grid; gap: 10px; }
+.choice button { border-color: var(--line); display: grid; justify-content: start; justify-items: start; gap: 1px; padding: 16px 18px; text-align: left; border-radius: 8px; }
+.choice b { font-weight: 600; }
+.choice span { color: var(--muted); font-weight: 400; font-size: 14px; }
+.choice button:hover, .choice button:focus-visible { border-color: var(--orange-lit); background: var(--lift); }
+/* Who asks, and that 1Key stands between it and the secret */
+.meet { display: flex; align-items: center; justify-content: center; gap: 14px; margin: -26px -26px 4px; padding: 20px; border-bottom: 1px solid var(--line); }
+.meet .mark { width: 54px; height: 54px; border-radius: 8px; display: grid; place-items: center; background: var(--lift); }
+.meet .mark svg { width: 29px; height: 29px; }
+.meet .mark .logo { width: 32px; height: auto; }
+.meet .mark:last-child { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.meet i { width: 58px; height: 8px; background: var(--orange); clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+/* The agent's words: set apart from what 1Key itself says */
+#ask-why { margin: 0; padding: 10px 14px; border-radius: 6px; border: 1px solid var(--line); display: grid; gap: 3px; }
+#ask-why figcaption { color: var(--muted); font-size: 14px; font-weight: 600; }
+#ask-reason { margin: 0; overflow: hidden; overflow-wrap: anywhere; quotes: "\201c" "\201d"; }
+#ask-reason.given::before { content: open-quote; }
+#ask-reason.given::after { content: close-quote; }
+#ask-facts { padding: 11px 14px; border-radius: 6px; border: 1px solid var(--line); }
+#ask-facts dd { font-weight: 600; }
+#dlg-ask .dialog-actions { position: sticky; bottom: -26px; margin: 0 -26px -26px; padding: 14px 26px 20px; background: var(--ground); }
+.also { display: grid; gap: 8px; max-height: 180px; overflow: auto; }
+.also label { display: flex; align-items: center; gap: 10px; font-weight: 400; }
+.also input { width: 18px; min-height: 18px; height: 18px; }
+#ask-title:focus { outline: none; }
+.toast { position: fixed; z-index: 20; bottom: 22px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 12px 18px; border-radius: 8px; background: var(--ground); border: 1px solid var(--edge); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), var(--shadow); overflow-wrap: anywhere; pointer-events: none; }
+.toast.err { border-color: var(--danger); color: var(--danger); }
+input[type="file"] { padding: 5px; font-weight: 400; }
+input[type="file"]::file-selector-button { font: inherit; font-weight: 600; margin-right: 10px; padding: 5px 12px; border: 1px solid var(--edge); border-radius: 4px; background: var(--ground); color: var(--ink); cursor: pointer; }
+
+@media (max-width: 700px) { /* the size it opens in */
+  .activity li:has(small) span { grid-column: 1 / -1; }
+  .activity li:has(small) time { grid-area: 2 / 2; }
+  .activity small { grid-row: 2; }
+  .card.row:has(select, .actions) { align-items: stretch; flex-direction: column; }
+  .card.row .actions, .card.row select { align-self: flex-start; }
+}
+@media (max-width: 420px) {
+  .item { flex-wrap: wrap; }
+  .item .actions { width: 100%; padding-left: 46px; flex-wrap: wrap; }
+  .card.row { align-items: flex-start; flex-direction: column; }
+  .bar, nav { padding-inline: 14px; }
+  nav::after { left: 14px; width: calc((100% - 28px) / 4); }
+  nav button { font-size: 15px; }
+}
+
+button, input, select, summary { transition: background-color .15s, border-color .15s, color .15s, opacity .15s; }
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color .15s, border-color .15s, color .15s, opacity .15s, transform .1s; }
+  nav::after { transition: transform .32s var(--out); }
+  summary::before { transition: transform .2s var(--out); }
+  meter::-webkit-meter-optimum-value { transition: width .35s var(--out); }
+  /* Pages come from the side their tab is on. */
+  .page { animation: from-right .3s var(--out); }
+  [data-way="back"] .page { animation-name: from-left; }
+  @keyframes from-right { from { opacity: .35; transform: translateX(22px); } }
+  @keyframes from-left { from { opacity: .35; transform: translateX(-22px); } }
+  .gate-card form, [data-step], .toast { animation: rise .3s var(--out); }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .toast { animation-name: rise-toast; transition: opacity .16s, transform .16s, display .16s allow-discrete; }
+  .toast.hidden { opacity: 0; transform: translate(-50%, 8px); }
+  @keyframes rise-toast { from { opacity: 0; transform: translate(-50%, 12px); } }
+  /* Unlocking lifts the opening screen off the window. Locking brings it down. */
+  .gate { clip-path: inset(0); transition: clip-path .5s var(--out), display .5s allow-discrete; }
+  .gate.hidden { position: fixed; inset: 0; z-index: 6; clip-path: inset(0 0 100%); pointer-events: none; }
+  [data-way="open"] .page { animation: none; }
+  [data-way] .gate:not(.hidden) { animation: lower .4s var(--out); }
+  @keyframes lower { from { clip-path: inset(0 0 calc(100% - 116px)); } }
+  /* Dialogs leave faster than they arrive. */
+  dialog.dialog { opacity: 0; transform: translateY(6px); transition: opacity .14s, transform .14s, display .14s allow-discrete, overlay .14s allow-discrete; }
+  dialog.dialog[open] { opacity: 1; transform: none; transition: opacity .2s, transform .32s var(--out), display .2s allow-discrete, overlay .2s allow-discrete; }
+  dialog.dialog::backdrop { opacity: 0; transition: opacity .14s, display .14s allow-discrete, overlay .14s allow-discrete; }
+  dialog.dialog[open]::backdrop { opacity: 1; transition-duration: .2s; }
+  @starting-style { dialog.dialog[open] { opacity: 0; transform: translateY(16px); } dialog.dialog[open]::backdrop { opacity: 0; } }
+  details::details-content { height: 0; overflow: clip; transition: height .26s var(--out), content-visibility .26s allow-discrete; }
+  details[open]::details-content { height: auto; }
+  /* A new item: the orange stroke is drawn over what was just typed. */
+  #items .fresh .what b::after { animation: draw .7s .22s var(--out) both; }
+  .meet i { animation: draw .55s .12s var(--out) both; }
+  @keyframes draw { from { clip-path: polygon(9px 0, 9px 0, 0 100%, 0 100%); } }
+  form[aria-busy="true"] button[type="submit"]::after { animation: run 1s ease-in-out infinite; }
+  @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(225%); } }
+}
+@media (forced-colors: active) { nav button.active { outline: 2px solid; } }

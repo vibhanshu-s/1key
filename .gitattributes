@@ -1,0 +1,3 @@
+# The same line endings everywhere: pages inside the program are part of the build,
+# so other endings would give a program with another checksum.
+* text=auto eol=lf

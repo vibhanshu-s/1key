@@ -1,0 +1,5 @@
+go test fuzz v1
+[]byte("]a")
+[]byte("]aa")
+byte('n')
+byte('\x00')

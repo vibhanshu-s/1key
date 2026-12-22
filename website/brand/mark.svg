@@ -1,0 +1,17 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="1Key">
+  <defs>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d6676"/>
+      <stop offset="1" stop-color="#083f4a"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6cf86"/>
+      <stop offset="1" stop-color="#e0a94e"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#teal)"/>
+  <!-- keyhole cut from a brass tablet: reads as access + security -->
+  <path fill="url(#brass)" fill-rule="evenodd" d="
+    M40 28 h48 a14 14 0 0 1 14 14 v44 a14 14 0 0 1 -14 14 h-48 a14 14 0 0 1 -14 -14 v-44 a14 14 0 0 1 14 -14 Z
+    M64 46 a12 12 0 0 0 -6 22.4 l-5 21.6 h22 l-5 -21.6 a12 12 0 0 0 -6 -22.4 Z"/>
+</svg>

@@ -7,6 +7,7 @@ import (
 	"html"
 	"math/rand/v2"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +94,64 @@ func TestScrubEverySpelling(t *testing.T) {
 			}
 			if err := w.Close(); err != nil || out.String() != want {
 				t.Fatalf("%q in pieces: %q %v", x, out.String(), err)
+			}
+		}
+	}
+}
+
+// An agent may be able to have the provider change the key before it answers.
+func TestScrubChangedForms(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 4))
+	utf16Text := func(s string, high, low int) string {
+		var b []byte
+		for _, u := range utf16.Encode([]rune(s)) {
+			two := [2]byte{}
+			two[high], two[low] = byte(u>>8), byte(u)
+			b = append(b, two[:]...)
+		}
+		return string(b)
+	}
+	for _, c := range []struct{ slot, secret string }{
+		{"bearer", "sk-CANARY-A3-attack-7f2b9c4d1e6a8b30"}, {"header", "q7Zt+K2mFAKE/9xwR+uV3b=="}, {"bearer", "Gr\u00fcneTanne\u20ac77x"},
+		{"query", "[Redacted-by-1Key]x9"}, {"basic", "owner:Fake-Pass??77~~Zq"},
+	} {
+		needles := scrubNeedles([]byte(c.secret), AuthSlot{Kind: c.slot})
+		plain := []string{c.secret}
+		if i := strings.IndexByte(c.secret, ':'); i > 0 {
+			plain = append(plain, c.secret[i+1:])
+		}
+		forms := map[string]string{"base64": base64.StdEncoding.EncodeToString([]byte(c.secret)), "base64 url": base64.RawURLEncoding.EncodeToString([]byte(c.secret))}
+		for i, p := range plain {
+			back := []rune(p)
+			slices.Reverse(back)
+			var mixed strings.Builder
+			for _, x := range p {
+				if s := string(x); x < 0x80 && r.IntN(2) == 0 {
+					mixed.WriteString(strings.ToUpper(s))
+				} else if x < 0x80 {
+					mixed.WriteString(strings.ToLower(s))
+				} else {
+					mixed.WriteString(s)
+				}
+			}
+			for name, x := range map[string]string{"hex": fmt.Sprintf("%x", p), "HEX": fmt.Sprintf("%X", p), "reversed": string(back), "other case": mixed.String(),
+				"other case, escaped": spell(mixed.String(), r), "reversed, escaped": spell(string(back), r), "utf-16le": utf16Text(p, 1, 0), "utf-16be": utf16Text(p, 0, 1)} {
+				forms[fmt.Sprintf("%s %d", name, i)] = x
+			}
+		}
+		for name, x := range forms {
+			in, want := "<<"+x+">> and more", "<<"+string(markerForAll(needles))+">> and more"
+			if got := scrubStringNeedles(in, needles); got != want {
+				t.Errorf("%s of %q in a header: %q", name, c.secret, got)
+			}
+			var out bytes.Buffer
+			w := newMultiScrubWriter(&out, needles)
+			for i := range len(in) { // the smallest pieces
+				_, _ = w.Write([]byte{in[i]})
+				_ = w.flushSafe()
+			}
+			if _ = w.Close(); out.String() != want {
+				t.Errorf("%s of %q in pieces: %q", name, c.secret, out.String())
 			}
 		}
 	}

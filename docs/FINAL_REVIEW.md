@@ -8,7 +8,9 @@ that scale asks for 85. The reviewer's own estimate now is **81: below that bar.
 owner decided to release it as an early release, knowing this.
 
 Versions 0.1.2 and 0.1.3 repair two errors that the owner met on the first day
-(BUG_REPORT 11 and 12). All tests were run again on it. The rest of the table is from 0.1.0.
+(BUG_REPORT 11 and 12). All tests were run again on it. Version 0.1.4
+refuses passphrases that are guessed first and removes more forms of a key from API
+answers; all tests were run again. The rest of the table is from 0.1.0.
 
 ## Checked
 

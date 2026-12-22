@@ -251,7 +251,7 @@
   $("#setup-form [name=passphrase]").addEventListener("input", e => {
     const n = score(e.target.value);
     $("#strength").value = n;
-    $("#strength-text").textContent = ["Use at least 8 characters.", "Too short or too simple.", "Accepted, but short. A few words are safer.", "Good.", "Strong."][n];
+    $("#strength-text").textContent = ["Use at least 8 characters.", "Too short or too simple.", "Short. A few random words are safer.", "Good length.", "Strong."][n];
   });
 
   // ---- keeping up to date ----

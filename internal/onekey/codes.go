@@ -192,8 +192,8 @@ func (s *Service) CodesMade() time.Time {
 // OpenWithCode opens 1Key with a backup code and sets a new passphrase. If
 // anything goes wrong, 1Key is locked afterwards and the code still works.
 func (s *Service) OpenWithCode(ctx context.Context, code string, next []byte) error {
-	if len(next) < minPassLen {
-		return ErrWeakPassphrase
+	if err := checkNewPassphrase(next); err != nil {
+		return err
 	}
 	r, _ := readCodes(s.dir)
 	var pass []byte

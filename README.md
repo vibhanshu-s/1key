@@ -181,14 +181,14 @@ the key's slot (or in `Authorization: Bearer`) to that base URL.
 
 ## Install
 
-Get `1key-v0.1.3-windows-amd64.exe` from the
+Get `1key-v0.1.4-windows-amd64.exe` from the
 [releases page](https://github.com/vibhanshu-s/1key/releases/latest). There is no
 installer. For the terminal, rename it to `1key.exe` and put it on your PATH.
 
 **Check the download.** In PowerShell, in the folder of the file:
 
 ```powershell
-Get-FileHash .\1key-v0.1.3-windows-amd64.exe -Algorithm SHA256
+Get-FileHash .\1key-v0.1.4-windows-amd64.exe -Algorithm SHA256
 ```
 
 The result must be the value in `SHA256SUMS` on the releases page. This shows
@@ -337,7 +337,7 @@ It does not make a malicious program running as you harmless.
 Supported on Windows and Linux; on other systems `1key exec` refuses to
 start (use `1key use`).
 
-## Honest limitations of v0.1.3
+## Honest limitations of v0.1.4
 
 * Single user, single machine: **no teams, no remote/server mode.**
 * Policies are only: a host allow-list per key, virtual keys that always expire,

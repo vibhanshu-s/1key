@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bytes"
 	"html"
 	"io"
 	"strconv"
@@ -14,7 +13,8 @@ import (
 // key is impossible, so looseMatcher reads text the other way round: it decodes
 // one character at a time, in whatever spelling it has, and compares the
 // result with the key. Spellings inside one another (\\u002B, &amp;quot;,
-// %252B) are followed up to maxNested deep.
+// %252B) are followed up to maxNested deep. Capital and small letters (A to Z)
+// count as the same: a key in other letter case is all but the key.
 type looseMatcher struct {
 	secrets [][]byte
 	first   [256]bool // bytes a match can start with
@@ -38,7 +38,11 @@ func newLooseMatcher(needles [][]byte) *looseMatcher {
 			continue
 		}
 		m.secrets = append(m.secrets, n)
-		m.first[n[0]], m.first['\\'], m.first['%'], m.first['&'] = true, true, true, true
+		m.first['\\'], m.first['%'], m.first['&'] = true, true, true
+		m.first[n[0]], m.first[lower(n[0])] = true, true
+		if c := lower(n[0]); c >= 'a' && c <= 'z' {
+			m.first[c-'a'+'A'] = true
+		}
 	}
 	return m
 }
@@ -49,7 +53,12 @@ func (m *looseMatcher) match(b []byte, at int, final bool) (end int, more bool) 
 	if at >= len(b) || !m.first[b[at]] {
 		return 0, false
 	}
+	c := lower(b[at])
+	escape := c == '\\' || c == '%' || c == '&'
 	for _, s := range m.secrets {
+		if !escape && c != lower(s[0]) {
+			continue
+		}
 		e, mo := matchLoose(b, at, s, final)
 		if e > end {
 			end = e
@@ -79,7 +88,7 @@ func matchLoose(b []byte, at int, secret []byte, final bool) (end int, more bool
 		tok, next := b[p.text:p.text+1], p.text+1
 		var tmp [utf8.UTFMax]byte
 		for range maxNested {
-			if bytes.HasPrefix(secret[p.secret:], tok) {
+			if hasPrefixFold(secret[p.secret:], tok) {
 				todo = append(todo, loosePos{p.secret + len(tok), next})
 			}
 			t, n, mo := unescape(tmp[:0], tok[0], b[next:], final)
@@ -220,6 +229,35 @@ func appendRune(dst []byte, v uint64) []byte {
 		v = utf8.RuneError
 	}
 	return utf8.AppendRune(dst, rune(v))
+}
+
+// lower changes only A to Z. Other letters are left alone: a match may begin
+// or end inside their bytes.
+func lower(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c | 0x20
+	}
+	return c
+}
+
+func lowerASCII(b []byte) []byte {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		out[i] = lower(c)
+	}
+	return out
+}
+
+func hasPrefixFold(b, prefix []byte) bool {
+	if len(b) < len(prefix) {
+		return false
+	}
+	for i, c := range prefix {
+		if lower(b[i]) != lower(c) {
+			return false
+		}
+	}
+	return true
 }
 
 func isHex(c byte) bool {

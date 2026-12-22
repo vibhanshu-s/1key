@@ -731,7 +731,7 @@ func FuzzMultiScrub(f *testing.F) {
 		}
 		_ = m.Close()
 		for _, n := range needles {
-			if bytes.Contains(out.Bytes(), n) {
+			if bytes.Contains(lowerASCII(out.Bytes()), lowerASCII(n)) {
 				t.Fatalf("needle %q survived in %q", n, out.Bytes())
 			}
 		}

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.4 (Windows, 2026-12-23)
+
+- Choosing a passphrase that guessing programs try first (`Passw0rd`, `qwerty123`, a date) is refused. An existing one still opens 1Key; change it in Settings.
+- Keys are also removed from API answers when they come back as hex, base64, reversed, as UTF-16 or in other letter case. A key that an API splits up or encrypts still gets through.
+
 ## v0.1.3 (Windows, 2026-12-23)
 
 - Moving or deleting the 1Key file no longer cuts off connected agents. They now start a copy that 1Key keeps in `%LOCALAPPDATA%\Programs\1Key`. Opening 1Key makes that copy the same as the opened file, also if another program changed it, and moves entries that depend on the opened file over to it.

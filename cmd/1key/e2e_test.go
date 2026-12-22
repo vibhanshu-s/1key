@@ -152,7 +152,7 @@ func TestFreshMachineWalkthrough(t *testing.T) {
 	key1 := canary.NewRegistered("e2e-openai")
 	key2 := canary.NewRegistered("e2e-openai-rotated")
 	real1, real2 := "sk-"+key1.Value, "sk-"+key2.Value
-	pass := "correct horse battery staple"
+	pass := "copper violin meadow eleven"
 
 	start := time.Now()
 	e.run(pass+"\n"+pass+"\n", "init", "--port", fmt.Sprint(port))

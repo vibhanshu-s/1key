@@ -85,7 +85,7 @@ $ 1key unlock
 ✔ Unlocked.
 
 $ 1key status
-1Key 0.1.3
+1Key 0.1.4
   Data folder:   <tmp>\home
   Running:       yes (pid 25460), unlocked
   Proxy:         http://127.0.0.1:53765
@@ -101,7 +101,7 @@ $ 1key exec --max-requests 5 -- my-agent
 AGENT-OK 200
 
 $ 1key status
-1Key 0.1.3
+1Key 0.1.4
   Data folder:   <tmp>\home
   Running:       yes (pid 25460), unlocked
   Proxy:         http://127.0.0.1:53765

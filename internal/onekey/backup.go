@@ -345,8 +345,8 @@ func finishPassphraseChange(dir string) error {
 // ErrPassphraseSet means the change is made but 1Key is still locked.
 func (s *Service) ChangePassphrase(ctx context.Context, old, next []byte) error {
 	defer debug.FreeOSMemory()
-	if len(next) < minPassLen {
-		return ErrWeakPassphrase
+	if err := checkNewPassphrase(next); err != nil {
+		return err
 	}
 	if bytes.Equal(old, next) {
 		return ErrSamePass

@@ -62,6 +62,7 @@ var (
 	ErrLocked             = errors.New("1Key is locked. Run: 1key unlock")
 	ErrWrongPassphrase    = errors.New("wrong passphrase. Try again (passphrases are case-sensitive)")
 	ErrWeakPassphrase     = errors.New("passphrase is too short: use at least 8 characters")
+	ErrCommonPassphrase   = errors.New("that passphrase is one of the first that guessing programs try. Choose another; a few random words work best")
 	ErrKeyExists          = errors.New("something is already saved under that name. Pick another name, or edit what is saved")
 	ErrKeyNotFound        = errors.New("no key with that name. See your keys with: 1key list")
 	ErrKeyRevoked         = errors.New("that key is revoked. Add a new one with: 1key add <provider>")
@@ -253,8 +254,8 @@ func Init(ctx context.Context, dir string, passphrase []byte) error {
 // Setup is Init that sets aside what is left of an earlier 1Key, and with
 // opts.Replace also one that can be opened.
 func Setup(ctx context.Context, dir string, passphrase []byte, opts Options) error {
-	if len(passphrase) < minPassLen {
-		return ErrWeakPassphrase
+	if err := checkNewPassphrase(passphrase); err != nil {
+		return err
 	}
 	if foreignDataDir(dir) {
 		return ErrForeignDataDir

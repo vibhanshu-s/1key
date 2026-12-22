@@ -3,11 +3,15 @@ package gateway
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"html"
 	"io"
 	"net/url"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // ScrubMarker replaces any occurrence of the real key in upstream output.
@@ -45,7 +49,8 @@ func markerFor(secret []byte) []byte {
 }
 
 // scrubNeedles returns every form of the key an upstream could echo back for
-// this auth slot (basic/query styles leak encoded forms). Each needle
+// this auth slot (basic/query styles leak encoded forms), or that an agent
+// could get one to make of it. Each needle
 // is scrubbed independently. Needles shorter than 4 bytes are skipped (they
 // would mangle ordinary text; such a short secret is not a real key).
 func scrubNeedles(secret []byte, slot AuthSlot) [][]byte {
@@ -85,16 +90,48 @@ func scrubNeedles(secret []byte, slot AuthSlot) [][]byte {
 		// As a web page writes it.
 		return add(out, []byte(html.EscapeString(string(b))))
 	}
-	out = withEscapes(out, secret)
+	plain := [][]byte{secret}
 	if slot.Kind == "basic" {
-		if i := bytes.IndexByte(secret, ':'); i >= 0 {
-			out = withEscapes(out, secret[i+1:]) // the password alone
-		}
-		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-			out = withEscapes(out, []byte(enc.EncodeToString(secret)))
+		if i := bytes.IndexByte(secret, ':'); i >= 0 && len(secret)-i > 4 {
+			plain = append(plain, secret[i+1:]) // the password alone
 		}
 	}
+	for _, p := range plain {
+		out = withEscapes(out, p)
+	}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		out = withEscapes(out, []byte(enc.EncodeToString(secret)))
+	}
+	// Forms no provider has a reason to use, but an agent may ask one for.
+	// Other letter case is the looseMatcher's work, for all forms.
+	for _, p := range plain {
+		out = add(out, hex.AppendEncode(nil, p))
+		out = add(out, reversed(p))
+		le, be := utf16Bytes(p)
+		out = add(add(out, le), be)
+	}
 	return out
+}
+
+// reversed returns the characters of b in opposite order; bytes that are not
+// text count as one character each.
+func reversed(b []byte) []byte {
+	out := make([]byte, 0, len(b))
+	for len(b) > 0 {
+		_, n := utf8.DecodeLastRune(b)
+		out = append(out, b[len(b)-n:]...)
+		b = b[:len(b)-n]
+	}
+	return out
+}
+
+// utf16Bytes returns b as UTF-16 text, in both byte orders.
+func utf16Bytes(b []byte) (le, be []byte) {
+	for _, u := range utf16.Encode([]rune(string(b))) {
+		le = binary.LittleEndian.AppendUint16(le, u)
+		be = binary.BigEndian.AppendUint16(be, u)
+	}
+	return le, be
 }
 
 // upperUnicodeEscapes turns \u003c into \u003C.
@@ -129,12 +166,13 @@ func lowerHexEscapes(s string) string {
 
 // markerForAll returns one marker that is safe (per markerFor's rules) for
 // every needle at once, so a marker inserted for one form can never combine
-// into another form.
+// into another form. Letter case is ignored, as looseMatcher does.
 func markerForAll(needles [][]byte) []byte {
-	m := []byte(ScrubMarker)
+	m, small := []byte(ScrubMarker), lowerASCII([]byte(ScrubMarker))
 	safe := true
 	for _, n := range needles {
-		if !bytes.Equal(markerFor(n), m) {
+		n = lowerASCII(n)
+		if !bytes.Equal(markerFor(n), m) || bytes.Contains(small, n) || bytes.Contains(n, small) {
 			safe = false
 			break
 		}
@@ -145,13 +183,14 @@ func markerForAll(needles [][]byte) []byte {
 	// Fallback: a run of one byte that occurs in NONE of the needles, so no
 	// needle can overlap or contain the marker (found by FuzzMultiScrub).
 	all := bytes.Join(needles, nil)
+	all = append(all, lowerASCII(all)...)
 	for _, c := range []byte("*#~^X0") {
-		if bytes.IndexByte(all, c) < 0 {
+		if bytes.IndexByte(all, lower(c)) < 0 {
 			return bytes.Repeat([]byte{c}, 12)
 		}
 	}
 	for c := 1; c < 256; c++ {
-		if bytes.IndexByte(all, byte(c)) < 0 {
+		if bytes.IndexByte(all, lower(byte(c))) < 0 {
 			return bytes.Repeat([]byte{byte(c)}, 12)
 		}
 	}

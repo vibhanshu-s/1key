@@ -50,10 +50,11 @@ func TestCloseWaitsForTheFolder(t *testing.T) {
 		t.Skip("no Chromium browser installed")
 	}
 	for _, c := range []struct {
-		hold time.Duration
+		name string
+		hold time.Duration // 0: until Close has answered, however long that takes
 		gone bool
-	}{{3 * time.Second, true}, {removeWait + 4*time.Second, false}} {
-		t.Run(c.hold.String(), func(t *testing.T) {
+	}{{"3s", 3 * time.Second, true}, {"for longer", 0, false}} {
+		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := filepath.Join(t.TempDir(), "p")
 			b, err := Launch(Options{ProfileDir: dir, Headless: true})
@@ -69,15 +70,17 @@ func TestCloseWaitsForTheFolder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			released := make(chan struct{})
-			time.AfterFunc(c.hold, func() { windows.CloseHandle(h); close(released) })
+			release := sync.OnceFunc(func() { _ = windows.CloseHandle(h) })
+			defer release()
+			if c.hold > 0 {
+				time.AfterFunc(c.hold, release)
+			}
 			if got := b.Close(); got != c.gone {
 				t.Errorf("Close reported %v", got)
 			}
 			if _, err := os.Stat(dir); os.IsNotExist(err) != c.gone {
 				t.Errorf("folder: %v", err)
 			}
-			<-released
 		})
 	}
 }

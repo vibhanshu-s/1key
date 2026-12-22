@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -100,9 +101,9 @@ func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Servi
 	s.ctl = onekey.NewControlServer(svc, port, token)
 	s.ctl.SetPort(ctlLn.Addr().(*net.TCPAddr).Port)
 	s.ri = onekey.RunInfo{PID: os.Getpid(), ProxyAddr: proxyLn.Addr().String(), ControlAddr: ctlLn.Addr().String(), ControlToken: token}
-	exe, err := os.Executable()
-	if err != nil {
-		exe = "1key"
+	exe := agentProgram
+	if exe == "" {
+		exe = selfPath()
 	}
 	s.ctl.SetApp(onekey.AppOptions{
 		Exe: exe,
@@ -348,13 +349,41 @@ func (h *pageHost) close() bool {
 	return gone
 }
 
+// agentProgram is the 1Key that agents start, once the app has chosen it.
+var agentProgram string
+
+func selfPath() string {
+	if exe, err := os.Executable(); err == nil {
+		return exe
+	}
+	return "1key"
+}
+
+// chooseAgentProgram keeps a copy for the agents where programs of this user
+// belong. Without one they start this file, as long as it stays here.
+func chooseAgentProgram(lg *logx.Logger) {
+	agentProgram = selfPath()
+	if runtime.GOOS != "windows" {
+		return
+	}
+	base, err := os.UserCacheDir()
+	if err == nil {
+		var to string
+		if to, err = onekey.KeepCopy(filepath.Join(base, "Programs", "1Key"), agentProgram); err == nil {
+			agentProgram = to
+		}
+	}
+	if err != nil {
+		lg.Warn("onekey.agent_copy_failed", logx.Any("details", map[string]any{"error": err.Error()}))
+	}
+}
+
 // repairAgents keeps connected agents working after 1Key's file was moved or
 // replaced. A failure is no reason not to open: the Agents page shows it.
 func repairAgents(lg *logx.Logger) {
 	home, err := userHome()
-	exe, xerr := os.Executable()
-	if err = errors.Join(err, xerr); err == nil {
-		err = onekey.RepairAgents(home, exe)
+	if err == nil {
+		err = onekey.RepairAgents(home, agentProgram, selfPath())
 	}
 	if err != nil {
 		lg.Warn("onekey.client_repair_failed", logx.Any("details", map[string]any{"error": err.Error()}))
@@ -456,6 +485,7 @@ func cmdApp(ctx context.Context) error {
 		}
 		return err
 	}
+	chooseAgentProgram(lg)
 	win := &appWindow{gone: make(chan struct{}, 1)}
 	bring := func() { _ = win.show() }
 	s, err := newServer(dir, cfg, lg, svc, bring, bring, func(s *server) {

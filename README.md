@@ -22,9 +22,10 @@ Website and demo: <https://1key-app.vercel.app>
    that agent. 1Key adds only its own entry to the agent's settings file. For
    any other MCP client the page shows what to add by hand.
 
-Keep the 1Key file in one place: your agents start it from there. If you move it
-or download a newer version, open 1Key once from the new place. If the old file is
-gone, 1Key corrects the entries of your connected agents by itself.
+You can move or delete the downloaded file, or download a newer one: your agents
+start a copy that 1Key keeps in `%LOCALAPPDATA%\Programs\1Key`. Each time you open
+1Key, that copy is made the same as the 1Key you opened. To remove 1Key, disconnect
+your agents, quit 1Key, and delete that folder and the downloaded file.
 
 1Key asks for your passphrase **once after each start of the computer**. You can
 close the window, or minimise it to the system tray: 1Key stays ready for your
@@ -180,14 +181,14 @@ the key's slot (or in `Authorization: Bearer`) to that base URL.
 
 ## Install
 
-Get `1key-v0.1.2-windows-amd64.exe` from the
+Get `1key-v0.1.3-windows-amd64.exe` from the
 [releases page](https://github.com/vibhanshu-s/1key/releases/latest). There is no
 installer. For the terminal, rename it to `1key.exe` and put it on your PATH.
 
 **Check the download.** In PowerShell, in the folder of the file:
 
 ```powershell
-Get-FileHash .\1key-v0.1.2-windows-amd64.exe -Algorithm SHA256
+Get-FileHash .\1key-v0.1.3-windows-amd64.exe -Algorithm SHA256
 ```
 
 The result must be the value in `SHA256SUMS` on the releases page. This shows
@@ -336,7 +337,7 @@ It does not make a malicious program running as you harmless.
 Supported on Windows and Linux; on other systems `1key exec` refuses to
 start (use `1key use`).
 
-## Honest limitations of v0.1.2
+## Honest limitations of v0.1.3
 
 * Single user, single machine: **no teams, no remote/server mode.**
 * Policies are only: a host allow-list per key, virtual keys that always expire,

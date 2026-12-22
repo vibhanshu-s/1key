@@ -73,7 +73,8 @@ open service from its start to its end, so a lock in between makes it fail with
 | `run.json` | Address and control token while running. Before the setup it is in `waiting-<id>` in the cache folder (`%LOCALAPPDATA%\1key`), protected in the same way |
 | `set-aside-*` | What was there before a restore or new start |
 
-The browser's temporary profiles are in the user's cache folder under `1key` and are
+Agents start a copy of 1Key in `%LOCALAPPDATA%\Programs\1Key`
+(`internal/onekey/keepcopy.go`). The browser's temporary profiles are in the user's cache folder under `1key` and are
 deleted when a page closes. If a program holds one open longer than a few seconds,
 1Key logs it and removes it at the next start.
 

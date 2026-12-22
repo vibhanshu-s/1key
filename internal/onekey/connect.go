@@ -156,14 +156,14 @@ func ConnectAgent(home, exe, id string, on bool) error {
 	return errors.New("unknown agent")
 }
 
-// RepairAgents points the entries of agents that were connected before to this
-// 1Key, if the file they start is gone: it was moved, or replaced by a newer
-// version. Otherwise the agent fails to start 1Key in every session. An entry
-// whose file is still there may be meant for another 1Key and stays.
-func RepairAgents(home, exe string) error {
+// RepairAgents points the entries of agents that were connected before to exe,
+// if the file they start is gone, or is self, the file that is running now and
+// may be moved any day. Otherwise the agent could no longer start 1Key. An
+// entry with another file that is still there may be meant so and stays.
+func RepairAgents(home, exe, self string) error {
 	var errs []error
 	for _, k := range agentKinds(runtime.GOOS) {
-		if err := changeAgentFile(home, k, func(src []byte) ([]byte, error) { return repoint(src, k, exe), nil }); err != nil && !errors.Is(err, errAgentFile) {
+		if err := changeAgentFile(home, k, func(src []byte) ([]byte, error) { return repoint(src, k, exe, self), nil }); err != nil && !errors.Is(err, errAgentFile) {
 			errs = append(errs, err)
 		}
 	}
@@ -171,7 +171,7 @@ func RepairAgents(home, exe string) error {
 }
 
 // repoint changes only the path in 1Key's entry, and nothing when in doubt.
-func repoint(src []byte, k agentKind, exe string) []byte {
+func repoint(src []byte, k agentKind, exe, self string) []byte {
 	from, to, cmd := ownEntry(src, k)
 	if len(cmd) != 2 || cmd[1] != "mcp" || !filepath.IsAbs(cmd[0]) || !filepath.IsAbs(exe) {
 		return src
@@ -179,7 +179,7 @@ func repoint(src []byte, k agentKind, exe string) []byte {
 	if strings.HasPrefix(filepath.ToSlash(cmd[0]), "//") {
 		return src // looking there would call another computer
 	}
-	if _, err := os.Stat(cmd[0]); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(cmd[0]); !errors.Is(err, fs.ErrNotExist) && !strings.EqualFold(filepath.Clean(cmd[0]), filepath.Clean(self)) {
 		return src
 	}
 	old := plainJSON(cmd[0])

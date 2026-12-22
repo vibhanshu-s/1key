@@ -121,8 +121,11 @@ Moving 1Key or replacing it by a newer version does the same to every user. The 
 page showed "Set up for a 1Key at another place", but only to someone who looked.
 **Repair.** When the app starts, it changes the path in its own entry if the file there
 is gone (`RepairAgents` in `internal/onekey/connect.go`). Entries that work, are turned
-off, or are unclear stay as they are.
-**Test.** `TestRepairAgentsWhoseFileIsGone`, `TestAppEveryday` (the real program).
+off, or are unclear stay as they are. That still needed 1Key to be opened after each
+move, so since 0.1.3 agents start a copy in a folder of its own (`KeepCopy` in
+`internal/onekey/keepcopy.go`), and the downloaded file may go anywhere.
+**Test.** `TestRepairAgentsWhoseFileIsGone`, `TestKeepCopy`, `TestAppEveryday` (the real
+program).
 
 ## 12. "The port is taken", "data is in use"
 

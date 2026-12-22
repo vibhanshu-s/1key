@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.3 (Windows, 2026-12-23)
+
+- Moving or deleting the 1Key file no longer cuts off connected agents. They now start a copy that 1Key keeps in `%LOCALAPPDATA%\Programs\1Key`. Opening 1Key makes that copy the same as the opened file, also if another program changed it, and moves entries that depend on the opened file over to it.
+
 ## v0.1.2 (Windows, 2026-12-23)
 
 - If another program uses 1Key's port, 1Key takes the next free one instead of showing "the port is taken" and stopping.

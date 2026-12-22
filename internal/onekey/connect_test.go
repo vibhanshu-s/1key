@@ -193,7 +193,7 @@ func TestRepairAgentsWhoseFileIsGone(t *testing.T) {
 	if err := os.WriteFile(here, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := RepairAgents(home, exe); err != nil {
+	if err := RepairAgents(home, exe, exe); err != nil {
 		t.Fatal(err)
 	}
 	if kids, _ := os.ReadDir(home); len(kids) != 0 {
@@ -209,7 +209,7 @@ func TestRepairAgentsWhoseFileIsGone(t *testing.T) {
 		}
 	}
 	each(gone)
-	if err := RepairAgents(home, exe); err != nil {
+	if err := RepairAgents(home, exe, exe); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range CodingAgents(home, exe) {
@@ -218,7 +218,7 @@ func TestRepairAgentsWhoseFileIsGone(t *testing.T) {
 		}
 	}
 	each(here)
-	if err := RepairAgents(home, exe); err != nil {
+	if err := RepairAgents(home, exe, exe); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range CodingAgents(home, exe) {
@@ -227,10 +227,20 @@ func TestRepairAgentsWhoseFileIsGone(t *testing.T) {
 		}
 	}
 
+	// The file that is running now, before it had a copy for the agents.
+	if err := RepairAgents(home, exe, here); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range CodingAgents(home, exe) {
+		if a.State != "on" {
+			t.Errorf("%s: still depends on the downloaded file (%s)", a.ID, a.State)
+		}
+	}
+
 	k, old, now := mcpKind(t, "claude"), string(plainJSON(gone)), string(plainJSON(exe))
 	in := `{"x": ` + old + `, "mcpServers": {"b": {"command": ` + old + `}, "1key": {"args": ["mcp"], "timeout": 9, "command": ` + old + `}}}`
 	at := strings.LastIndex(in, old)
-	if got := string(repoint([]byte(in), k, exe)); got != in[:at]+now+in[at+len(old):] {
+	if got := string(repoint([]byte(in), k, exe, exe)); got != in[:at]+now+in[at+len(old):] {
 		t.Errorf("more than the path changed: %s", got)
 	}
 	for name, entry := range map[string]string{
@@ -242,7 +252,7 @@ func TestRepairAgentsWhoseFileIsGone(t *testing.T) {
 		"not an entry":     `7`,
 	} {
 		in := `{"mcpServers": {"1key": ` + entry + `}}`
-		if got := string(repoint([]byte(in), k, exe)); got != in {
+		if got := string(repoint([]byte(in), k, exe, exe)); got != in {
 			t.Errorf("%s: changed to %s", name, got)
 		}
 	}

@@ -6,9 +6,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -631,6 +633,10 @@ func TestAppEveryday(t *testing.T) {
 	if err := json.Unmarshal(b, &cfg); err != nil || len(cfg.Servers) != 2 || cfg.Servers["mine"].Command != "x" || len(cfg.Servers["1key"].Args) != 1 {
 		t.Fatalf("%v %s", err, b)
 	}
+	kept := filepath.Join(work, "cache", "Programs", "1Key", "1key.exe")
+	if cfg.Servers["1key"].Command != kept {
+		t.Errorf("the agent depends on a file that may be moved: %s", cfg.Servers["1key"].Command)
+	}
 	// Start it just as Cursor would.
 	c := exec.Command(cfg.Servers["1key"].Command, cfg.Servers["1key"].Args...)
 	c.Env = env
@@ -737,10 +743,19 @@ func TestAppEveryday(t *testing.T) {
 	if err := os.WriteFile(settings, []byte(entry(filepath.Join(work, "old", "1key.exe"))), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// And another program has put its own file in the place of the one that
+	// agents start.
+	if err := errors.Join(os.Rename(kept, kept+".away"), os.WriteFile(kept, []byte("not 1Key"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	_ = os.Remove(link)
 	app, ui, appOut, exited = startApp(t, bin, env, link, filepath.Join(work, "ui4"))
 	ui.js(`await wait(()=>shown("#open-form"));const o=$("#open-form");set(o.elements.passphrase,` + jsonText(next) + `);o.requestSubmit();await wait(()=>shown("#app"));$("[data-page=settings]").click();const s=$("#lock-after");await wait(()=>s.value==="0");s.value="-1";s.dispatchEvent(new Event("change"));await wait(()=>$("#toast").textContent==="Saved.")`)
-	if b, _ := os.ReadFile(settings); string(b) != entry(bin) {
+	mine, err1 := os.ReadFile(bin)
+	if have, err2 := os.ReadFile(kept); err1 != nil || err2 != nil || !bytes.Equal(have, mine) {
+		t.Errorf("agents would start the other program: %v %v", err1, err2)
+	}
+	if b, _ := os.ReadFile(settings); string(b) != entry(kept) {
 		t.Errorf("the agent still starts a file that is gone: %s", b)
 	}
 	if err := closeAppWindow(app.Process.Pid); err != nil {

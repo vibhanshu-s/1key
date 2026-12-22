@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,10 +24,14 @@ import (
 	"1api.local/core/internal/onekey"
 )
 
+// openPatience is how long a start waits for another 1Key to end.
+const openPatience = 30 * time.Second
+
 // server is everything `1key run` and the app share.
 type server struct {
 	dir   string
 	cfg   onekey.Config
+	port  int // of the proxy; not cfg.ProxyPort while that is taken
 	lg    *logx.Logger
 	ctl   *onekey.ControlServer
 	ri    onekey.RunInfo
@@ -54,7 +57,7 @@ func lateProxy(p *atomic.Pointer[gateway.Proxy]) http.Handler {
 
 // attach connects an opened vault to the proxies, agents and run.json.
 func (s *server) attach(svc *onekey.Service, onAsk func()) error {
-	opts := gateway.ProxyOptions{Resolver: svc, Logger: s.lg, Port: s.cfg.ProxyPort}
+	opts := gateway.ProxyOptions{Resolver: svc, Logger: s.lg, Port: s.port}
 	applyTestHooks(&opts)
 	p, err := gateway.NewProxy(opts)
 	if err != nil {
@@ -74,6 +77,7 @@ func (s *server) attach(svc *onekey.Service, onAsk func()) error {
 	if err := onekey.WriteRunInfo(s.dir, s.ri); err != nil {
 		return err
 	}
+	forgetWaiting()
 	s.proxy.Store(p)
 	s.agent.Store(ap)
 	s.svc.Store(svc)
@@ -82,7 +86,7 @@ func (s *server) attach(svc *onekey.Service, onAsk func()) error {
 
 // newServer listens and starts serving. svc is nil until 1Key is set up.
 func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Service, onAsk, show func(), ready func(*server)) (*server, error) {
-	proxyLn, err := onekey.ListenLoopback("127.0.0.1:" + strconv.Itoa(cfg.ProxyPort))
+	proxyLn, port, err := onekey.ListenNear(cfg.ProxyPort)
 	if err != nil {
 		return nil, err
 	}
@@ -91,9 +95,9 @@ func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Servi
 		proxyLn.Close()
 		return nil, err
 	}
-	s := &server{dir: dir, cfg: cfg, lg: lg, errc: make(chan error, 2), ended: make(chan struct{})}
+	s := &server{dir: dir, cfg: cfg, port: port, lg: lg, errc: make(chan error, 2), ended: make(chan struct{})}
 	token := onekey.RandomToken()
-	s.ctl = onekey.NewControlServer(svc, cfg.ProxyPort, token)
+	s.ctl = onekey.NewControlServer(svc, port, token)
 	s.ctl.SetPort(ctlLn.Addr().(*net.TCPAddr).Port)
 	s.ri = onekey.RunInfo{PID: os.Getpid(), ProxyAddr: proxyLn.Addr().String(), ControlAddr: ctlLn.Addr().String(), ControlToken: token}
 	exe, err := os.Executable()
@@ -165,7 +169,7 @@ func (s *server) renew(ctx context.Context, replace bool, onAsk func(), build fu
 		if cerr != nil {
 			cfg = s.cfg
 		}
-		cfg.ProxyPort = s.cfg.ProxyPort // the one in use now
+		cfg.ProxyPort = s.cfg.ProxyPort // the replaced 1Key's
 		cfg.LastBackup, cfg.LastBackupSize = n.RestoredFrom(), 0
 		if err = errors.Join(onekey.SaveConfig(s.dir, cfg), s.attach(n, onAsk)); err == nil {
 			return n, nil
@@ -233,9 +237,10 @@ func (s *server) close() {
 	if !s.pages.close() {
 		s.lg.Warn(leftFolder)
 	}
+	forgetWaiting()
 	if svc := s.svc.Load(); svc != nil {
+		onekey.RemoveRunInfo(s.dir) // while the data is still ours alone
 		_ = svc.Close()
-		onekey.RemoveRunInfo(s.dir)
 	}
 }
 
@@ -343,35 +348,112 @@ func (h *pageHost) close() bool {
 	return gone
 }
 
+// repairAgents keeps connected agents working after 1Key's file was moved or
+// replaced. A failure is no reason not to open: the Agents page shows it.
+func repairAgents(lg *logx.Logger) {
+	home, err := userHome()
+	exe, xerr := os.Executable()
+	if err = errors.Join(err, xerr); err == nil {
+		err = onekey.RepairAgents(home, exe)
+	}
+	if err != nil {
+		lg.Warn("onekey.client_repair_failed", logx.Any("details", map[string]any{"error": err.Error()}))
+	}
+}
+
+// waitingDir holds run.json while 1Key waits for its setup: until then there
+// may be no data folder to keep it in.
+func waitingDir() (string, error) {
+	base, err := os.UserCacheDir()
+	return filepath.Join(base, "1key", "waiting-"+installTag()), err
+}
+
+func noteWaiting(ri onekey.RunInfo) error {
+	d, err := waitingDir()
+	if err == nil {
+		err = os.MkdirAll(d, 0o700)
+	}
+	if err != nil {
+		return err
+	}
+	return onekey.WriteRunInfo(d, ri)
+}
+
+func forgetWaiting() {
+	if d, err := waitingDir(); err == nil {
+		onekey.RemoveRunInfo(d)
+		_ = os.Remove(d) // only if empty
+	}
+}
+
+// showRunning brings the window of a 1Key that is already open to the front.
+func showRunning(ctx context.Context, dir string) (bool, error) {
+	dirs := []string{dir}
+	if d, err := waitingDir(); err == nil {
+		dirs = append(dirs, d)
+	}
+	for _, d := range dirs {
+		ri, ok := onekey.ReadRunInfo(d)
+		if !ok {
+			continue
+		}
+		cl, err := onekey.NewClient(ri)
+		if err != nil || !cl.Ping(ctx) {
+			continue // left by a crash, or just ending
+		}
+		var r struct {
+			OK bool `json:"ok"`
+		}
+		letForward()
+		if cl.Do(ctx, http.MethodPost, "show", nil, &r) == nil && r.OK {
+			return true, nil
+		}
+		return false, errors.New("1Key is already running in a terminal (`1key run`). Close it there first, or use `1key dashboard`")
+	}
+	return false, nil
+}
+
+// openOrShow opens the data in dir, or shows the 1Key that has it open. One
+// that is just starting or ending does not answer: it is given time.
+func openOrShow(ctx context.Context, dir string, lg *logx.Logger) (*onekey.Service, bool, error) {
+	for end := time.Now().Add(openPatience); ; {
+		if shown, err := showRunning(ctx, dir); shown || err != nil {
+			return nil, shown, err
+		}
+		if err := onekey.SettleReplace(dir); err != nil {
+			return nil, false, err
+		}
+		svc, err := onekey.Open(ctx, dir, onekey.Options{Logger: lg})
+		if !errors.Is(err, onekey.ErrInUse) || time.Now().After(end) {
+			return svc, false, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
 func cmdApp(ctx context.Context) error {
 	dir, err := dataDir()
 	if err != nil {
 		return err
 	}
-	if ri, ok := onekey.ReadRunInfo(dir); ok {
-		if cl, err := onekey.NewClient(ri); err == nil && cl.Ping(ctx) {
-			var r struct {
-				OK bool `json:"ok"`
-			}
-			letForward()
-			if cl.Do(ctx, http.MethodPost, "show", nil, &r) == nil && r.OK {
-				return nil // already open: its window comes to the front
-			}
-			return errors.New("1Key is already running in a terminal (`1key run`). Close it there first, or use `1key dashboard`")
-		}
-		onekey.RemoveRunInfo(dir)
+	lg, _ := logx.New(stderr, logx.Options{Level: logx.LevelWarn})
+	svc, shown, err := openOrShow(ctx, dir, lg)
+	if shown {
+		return nil
 	}
-	if err := onekey.SettleReplace(dir); err != nil {
+	damaged := errors.Is(err, onekey.ErrDamaged)
+	if err != nil && !damaged && !errors.Is(err, onekey.ErrNotInitialized) {
 		return err
 	}
 	cfg, err := onekey.LoadConfig(dir)
 	if err != nil {
-		return err
-	}
-	lg, _ := logx.New(stderr, logx.Options{Level: logx.LevelWarn})
-	svc, err := onekey.Open(ctx, dir, onekey.Options{Logger: lg})
-	damaged := errors.Is(err, onekey.ErrDamaged)
-	if err != nil && !damaged && !errors.Is(err, onekey.ErrNotInitialized) {
+		if svc != nil {
+			svc.Close()
+		}
 		return err
 	}
 	win := &appWindow{gone: make(chan struct{}, 1)}
@@ -385,13 +467,17 @@ func cmdApp(ctx context.Context) error {
 	if err != nil {
 		if svc != nil {
 			svc.Close()
-		} else if errors.Is(err, onekey.ErrPortTaken) {
-			return errors.New("1Key is already open, or another program uses its port. Look for the 1Key window. If there is none, open a terminal in the folder of 1key.exe and run: 1key port 4778")
 		}
 		return err
 	}
 	defer s.close()
+	if svc == nil {
+		if err := noteWaiting(s.ri); err != nil {
+			lg.Warn("onekey.waiting_note_failed", logx.Any("details", map[string]any{"error": err.Error()}))
+		}
+	}
 	removeOldWindows()
+	repairAgents(lg)
 	if err := win.show(); err != nil {
 		return err
 	}

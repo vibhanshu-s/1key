@@ -70,7 +70,7 @@ open service from its start to its end, so a lock in between makes it fail with
 | `keys\*.json` | Keys wrapped by the passphrase |
 | `recovery.json` | The passphrase, sealed under each backup code |
 | `onekey.json` | Settings, no secrets |
-| `run.json` | Address and control token while running |
+| `run.json` | Address and control token while running. Before the setup it is in `waiting-<id>` in the cache folder (`%LOCALAPPDATA%\1key`), protected in the same way |
 | `set-aside-*` | What was there before a restore or new start |
 
 The browser's temporary profiles are in the user's cache folder under `1key` and are

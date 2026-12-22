@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -567,7 +568,14 @@ func TestAppEveryday(t *testing.T) {
 	}
 	settings, before := filepath.Join(user, ".cursor", "mcp.json"), "{\n  \"mcpServers\": {\n    \"mine\": {\"command\": \"x\"}\n  }\n}\n"
 	_ = os.WriteFile(settings, []byte(before), 0o600)
-	_ = os.WriteFile(filepath.Join(home, "onekey.json"), []byte(fmt.Sprintf(`{"proxy_port":%d}`, freePort(t))), 0o600)
+	// Another program has 1Key's port, all the time. Nobody is bothered with that.
+	other, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	taken := other.Addr().(*net.TCPAddr).Port
+	_ = os.WriteFile(filepath.Join(home, "onekey.json"), []byte(fmt.Sprintf(`{"proxy_port":%d}`, taken)), 0o600)
 	env := append(os.Environ(), "LOCALAPPDATA="+filepath.Join(work, "cache"), "ONEKEY_HOME="+home, "ONEKEY_E2E_HEADLESS=1", "ONEKEY_E2E_LINK_FILE="+link, "ONEKEY_E2E_CA_FILE="+ca, "ONEKEY_E2E_UPSTREAM_ADDR="+up.Addr(), "ONEKEY_E2E_USERHOME="+user)
 	pass, next := "amber canoe whistle forty", "mango-42" // the shortest allowed
 	key := canary.NewRegistered("everyday-key")
@@ -576,6 +584,12 @@ func TestAppEveryday(t *testing.T) {
 	defer cancel()
 	if err := ui.b.Call(ctx, "", "Browser.setDownloadBehavior", map[string]any{"behavior": "allow", "downloadPath": down}, nil); err != nil {
 		t.Fatal(err)
+	}
+	// Opened twice before it is set up: the second one shows the first and ends.
+	again := exec.CommandContext(ctx, bin)
+	again.Env = env
+	if o, err := again.CombinedOutput(); err != nil || strings.Contains(string(o), "is open in its own window") {
+		t.Fatalf("second start before the setup: %v %s", err, o)
 	}
 	codes := strings.Fields(ui.js(`await wait(()=>shown("#setup-form"));const f=$("#setup-form");set(f.passphrase,` + jsonText(pass) + `);set(f.again,` + jsonText(pass) + `);f.requestSubmit();await wait(()=>shown("#codes-form"));
 		const c=[...$("#codes").children].map(x=>x.textContent);if(!$("#codes-done").textContent.includes("without saving"))throw new Error("does not warn");$("#codes-download").click();if($("#codes-done").textContent!=="Continue")throw new Error("still warns");return c.join(" ")`))
@@ -715,9 +729,20 @@ func TestAppEveryday(t *testing.T) {
 	}
 	// A new start, as after a restart of the computer, asks again. Told to
 	// end with its window, it does, although it is open.
+	// Cursor was connected to a file that is gone by now, as after an update:
+	// that is mended without a click.
+	entry := func(exe string) string {
+		return `{"mcpServers": {"1key": {"command": ` + jsonText(exe) + `, "args": ["mcp"]}}}`
+	}
+	if err := os.WriteFile(settings, []byte(entry(filepath.Join(work, "old", "1key.exe"))), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	_ = os.Remove(link)
 	app, ui, appOut, exited = startApp(t, bin, env, link, filepath.Join(work, "ui4"))
 	ui.js(`await wait(()=>shown("#open-form"));const o=$("#open-form");set(o.elements.passphrase,` + jsonText(next) + `);o.requestSubmit();await wait(()=>shown("#app"));$("[data-page=settings]").click();const s=$("#lock-after");await wait(()=>s.value==="0");s.value="-1";s.dispatchEvent(new Event("change"));await wait(()=>$("#toast").textContent==="Saved.")`)
+	if b, _ := os.ReadFile(settings); string(b) != entry(bin) {
+		t.Errorf("the agent still starts a file that is gone: %s", b)
+	}
 	if err := closeAppWindow(app.Process.Pid); err != nil {
 		t.Fatal(err)
 	}

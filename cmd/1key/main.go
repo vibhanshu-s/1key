@@ -475,7 +475,6 @@ func cmdRun(ctx context.Context, args []string) error {
 		if cl, err := onekey.NewClient(ri); err == nil && cl.Ping(ctx) {
 			return errors.New("1Key is already running (pid " + strconv.Itoa(ri.PID) + "). Use `1key dashboard` or `1key status`")
 		}
-		onekey.RemoveRunInfo(dir) // stale
 	}
 	if err := onekey.SettleReplace(dir); err != nil {
 		return err

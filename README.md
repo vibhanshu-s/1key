@@ -20,6 +20,10 @@ Save website logins and API keys once. Let AI agents **use** them without ever
    that agent. 1Key adds only its own entry to the agent's settings file. For
    any other MCP client the page shows what to add by hand.
 
+Keep the 1Key file in one place: your agents start it from there. If you move it
+or download a newer version, open 1Key once from the new place. If the old file is
+gone, 1Key corrects the entries of your connected agents by itself.
+
 1Key asks for your passphrase **once after each start of the computer**. You can
 close the window, or minimise it to the system tray: 1Key stays ready for your
 agents, and its icon in the tray opens the window again. **Lock** or **Quit** in
@@ -114,8 +118,10 @@ agent --MCP--> 1key mcp --> 1Key app --> website or API
 * **Damaged files.** 1Key says so when it opens and offers the same two ways out.
   If only the settings file (`onekey.json`) is damaged, the settings start again
   at their defaults and your items stay.
-* **"Another program uses its port".** Close 1Key, open a terminal in the folder
-  of `1key.exe` and run `1key port 4778` (or another number).
+* **Another program uses 1Key's port (4777).** 1Key takes the next free one by
+  itself, until its own is free again. Only a project connected with `1key use`
+  has the port in its `.env` file: if it no longer connects, run `1key use .`
+  there again.
 
 No outside security expert has reviewed 1Key yet. Details, tests and known
 weaknesses: [docs/SECURITY.md](docs/SECURITY.md).
@@ -172,14 +178,14 @@ the key's slot (or in `Authorization: Bearer`) to that base URL.
 
 ## Install
 
-Get `1key-v0.1.0-windows-amd64.exe` from the
+Get `1key-v0.1.2-windows-amd64.exe` from the
 [releases page](https://github.com/vibhanshu-s/1key/releases/latest). There is no
 installer. For the terminal, rename it to `1key.exe` and put it on your PATH.
 
 **Check the download.** In PowerShell, in the folder of the file:
 
 ```powershell
-Get-FileHash .\1key-v0.1.0-windows-amd64.exe -Algorithm SHA256
+Get-FileHash .\1key-v0.1.2-windows-amd64.exe -Algorithm SHA256
 ```
 
 The result must be the value in `SHA256SUMS` on the releases page. This shows
@@ -328,7 +334,7 @@ It does not make a malicious program running as you harmless.
 Supported on Windows and Linux; on other systems `1key exec` refuses to
 start (use `1key use`).
 
-## Honest limitations of v0.1.0
+## Honest limitations of v0.1.2
 
 * Single user, single machine: **no teams, no remote/server mode.**
 * Policies are only: a host allow-list per key, virtual keys that always expire,

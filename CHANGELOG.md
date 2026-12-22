@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.2 (Windows, 2026-12-23)
+
+- If another program uses 1Key's port, 1Key takes the next free one instead of showing "the port is taken" and stopping.
+- Starting 1Key while an earlier one is just starting or closing waits for it instead of showing "data is in use".
+- Starting 1Key twice before it is set up shows the window that is already open.
+- An agent that was connected to a 1Key file that has since been moved, deleted or replaced failed to start it in every session (Claude Code: "needs to reconnect"). Opening 1Key once now corrects the path in the agent's settings. Entries that still work are not touched.
+
 ## v0.1.0 (Windows)
 
 First, early release. Windows x64 only. What has not been proven yet is in

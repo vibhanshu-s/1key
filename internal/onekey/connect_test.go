@@ -184,3 +184,66 @@ func TestConnectAgentFiles(t *testing.T) {
 		t.Error("unknown agent accepted")
 	}
 }
+
+// The file an agent starts was moved or replaced by a newer version: starting
+// 1Key once mends the entry, and only the path in it. Everything else stays.
+func TestRepairAgentsWhoseFileIsGone(t *testing.T) {
+	home, bin := t.TempDir(), t.TempDir()
+	gone, here, exe := filepath.Join(bin, "old & gone.exe"), filepath.Join(bin, "here.exe"), filepath.Join(bin, "new.exe")
+	if err := os.WriteFile(here, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RepairAgents(home, exe); err != nil {
+		t.Fatal(err)
+	}
+	if kids, _ := os.ReadDir(home); len(kids) != 0 {
+		t.Fatal("repairing made files")
+	}
+	agents := CodingAgents(home, exe)
+	each := func(from string) {
+		for _, a := range agents {
+			_ = os.Remove(a.File)
+			if err := ConnectAgent(home, from, a.ID, true); err != nil {
+				t.Fatal(a.ID, err)
+			}
+		}
+	}
+	each(gone)
+	if err := RepairAgents(home, exe); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range CodingAgents(home, exe) {
+		if a.State != "on" {
+			t.Errorf("%s: %s", a.ID, a.State)
+		}
+	}
+	each(here)
+	if err := RepairAgents(home, exe); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range CodingAgents(home, exe) {
+		if a.State != "moved" {
+			t.Errorf("%s: took over a 1Key that still works (%s)", a.ID, a.State)
+		}
+	}
+
+	k, old, now := mcpKind(t, "claude"), string(plainJSON(gone)), string(plainJSON(exe))
+	in := `{"x": ` + old + `, "mcpServers": {"b": {"command": ` + old + `}, "1key": {"args": ["mcp"], "timeout": 9, "command": ` + old + `}}}`
+	at := strings.LastIndex(in, old)
+	if got := string(repoint([]byte(in), k, exe)); got != in[:at]+now+in[at+len(old):] {
+		t.Errorf("more than the path changed: %s", got)
+	}
+	for name, entry := range map[string]string{
+		"turned off":       `{"command": ` + old + `, "args": ["mcp"], "enabled": false}`,
+		"another use":      `{"command": ` + old + `, "args": ["mcp", "--x"]}`,
+		"no full path":     `{"command": "1key", "args": ["mcp"]}`,
+		"another computer": `{"command": "\\\\192.0.2.1\\x\\1key.exe", "args": ["mcp"]}`,
+		"path twice":       `{"command": ` + old + `, "args": ["mcp"], "note": ` + old + `}`,
+		"not an entry":     `7`,
+	} {
+		in := `{"mcpServers": {"1key": ` + entry + `}}`
+		if got := string(repoint([]byte(in), k, exe)); got != in {
+			t.Errorf("%s: changed to %s", name, got)
+		}
+	}
+}

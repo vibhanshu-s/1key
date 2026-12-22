@@ -7,7 +7,7 @@
 # test hooks.
 set -eu
 
-VERSION="v0.1.0"
+VERSION="v0.1.2"
 TARGETS="windows/amd64"
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

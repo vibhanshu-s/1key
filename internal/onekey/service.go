@@ -57,6 +57,7 @@ const (
 var (
 	ErrNotInitialized     = errors.New("1Key is not set up yet. Run: 1key init")
 	ErrDamaged            = errors.New("what 1Key saved on this computer is damaged and cannot be opened. " + sayDamaged)
+	ErrInUse              = errors.New("another 1Key has your data open. Close it, or restart the computer, and start 1Key again")
 	ErrAlreadyInitialized = errors.New("1Key is already set up in this data directory; nothing was changed. Use: 1key status")
 	ErrLocked             = errors.New("1Key is locked. Run: 1key unlock")
 	ErrWrongPassphrase    = errors.New("wrong passphrase. Try again (passphrases are case-sensitive)")
@@ -486,7 +487,7 @@ func Open(ctx context.Context, dir string, opts Options) (*Service, error) {
 			return nil, ErrSchemaMismatch
 		}
 		if errors.Is(err, store.ErrStoreLocked) {
-			return nil, errors.New("1Key data is in use by another 1Key process (is `1key run` already running?)")
+			return nil, ErrInUse
 		}
 		for _, e := range []error{store.ErrStoreCorrupt, store.ErrStoreIO, store.ErrStoreNotInitialized, store.ErrStoreStateWithoutDatastore, store.ErrStoreSchemaMissing} {
 			if errors.Is(err, e) {

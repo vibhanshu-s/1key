@@ -20,7 +20,7 @@ import (
 )
 
 // ErrPortTaken: something already listens there.
-var ErrPortTaken = errors.New("the port is taken (is another 1Key already running? choose another with: 1key port 4778)")
+var ErrPortTaken = errors.New("no port could be opened on this computer; a security program may prevent it")
 
 // ErrUnreachable: nothing answers at the address in run.json.
 var ErrUnreachable = errors.New("could not reach the running 1Key; is it still open?")
@@ -149,6 +149,19 @@ func ReachableFromNetwork(port int) ([]string, error) {
 		}
 	}
 	return exposed, nil
+}
+
+// ListenNear listens on 127.0.0.1:port. If another program or Windows itself
+// has that port, it takes the next free one: the same one every time, as long
+// as the others are taken.
+func ListenNear(port int) (net.Listener, int, error) {
+	for _, p := range []int{port, port + 1, port + 2, port + 3, port + 4, port + 5, 0} {
+		ln, err := ListenLoopback("127.0.0.1:" + strconv.Itoa(p))
+		if err == nil {
+			return ln, ln.Addr().(*net.TCPAddr).Port, nil
+		}
+	}
+	return nil, 0, ErrPortTaken
 }
 
 // ListenLoopback listens on 127.0.0.1:port (port 0 = random). It refuses any

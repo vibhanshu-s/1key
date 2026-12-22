@@ -7,6 +7,9 @@ independent. The last independent strict rating was 66 of 100, before these repa
 that scale asks for 85. The reviewer's own estimate now is **81: below that bar.** The
 owner decided to release it as an early release, knowing this.
 
+Version 0.1.2 repairs two errors that the owner met on the first day (BUG_REPORT 11 and
+12). All tests were run again on it. The rest of the table is from 0.1.0.
+
 ## Checked
 
 | Check | Result |

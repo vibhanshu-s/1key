@@ -144,46 +144,110 @@ func readAgentFile(path string) ([]byte, error) {
 // ConnectAgent adds 1Key to an agent's settings, or takes it out.
 func ConnectAgent(home, exe, id string, on bool) error {
 	for _, k := range agentKinds(runtime.GOOS) {
-		if k.id != id {
-			continue
+		if k.id == id {
+			return changeAgentFile(home, k, func(src []byte) ([]byte, error) {
+				if id == "codex" {
+					return tomlPut(src, exe, on)
+				}
+				return jsonPut(src, k, exe, on)
+			})
 		}
-		path := filepath.Join(home, filepath.FromSlash(k.file))
-		if real, err := filepath.EvalSymlinks(path); err == nil {
-			path = real // a linked settings file stays a link
-		}
-		src, err := readAgentFile(path)
-		if err != nil || id == "opencode" && exists(path+"c") {
-			return errAgentFile
-		}
-		var out []byte
-		if id == "codex" {
-			out, err = tomlPut(src, exe, on)
-		} else {
-			out, err = jsonPut(src, k, exe, on)
-		}
-		if err != nil {
-			return err
-		}
-		if bytes.Equal(out, src) {
-			return nil
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return errAgentWrite
-		}
-		// The agent may be running and have saved something meanwhile.
-		if now, err := readAgentFile(path); err != nil || !bytes.Equal(now, src) {
-			return errors.New("the settings file was changed by another program just now. Try again")
-		}
-		perm := fs.FileMode(0o600)
-		if fi, err := os.Stat(path); err == nil {
-			perm = fi.Mode().Perm()
-		}
-		if err := writeFileAtomic(path, out, perm); err != nil {
-			return errAgentWrite
-		}
-		return nil
 	}
 	return errors.New("unknown agent")
+}
+
+// RepairAgents points the entries of agents that were connected before to this
+// 1Key, if the file they start is gone: it was moved, or replaced by a newer
+// version. Otherwise the agent fails to start 1Key in every session. An entry
+// whose file is still there may be meant for another 1Key and stays.
+func RepairAgents(home, exe string) error {
+	var errs []error
+	for _, k := range agentKinds(runtime.GOOS) {
+		if err := changeAgentFile(home, k, func(src []byte) ([]byte, error) { return repoint(src, k, exe), nil }); err != nil && !errors.Is(err, errAgentFile) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// repoint changes only the path in 1Key's entry, and nothing when in doubt.
+func repoint(src []byte, k agentKind, exe string) []byte {
+	from, to, cmd := ownEntry(src, k)
+	if len(cmd) != 2 || cmd[1] != "mcp" || !filepath.IsAbs(cmd[0]) || !filepath.IsAbs(exe) {
+		return src
+	}
+	if strings.HasPrefix(filepath.ToSlash(cmd[0]), "//") {
+		return src // looking there would call another computer
+	}
+	if _, err := os.Stat(cmd[0]); !errors.Is(err, fs.ErrNotExist) {
+		return src
+	}
+	old := plainJSON(cmd[0])
+	at := bytes.Index(src[from:to], old)
+	if at < 0 || bytes.Count(src[from:to], old) != 1 {
+		return src
+	}
+	return splice(src, from+at, from+at+len(old), string(plainJSON(exe)))
+}
+
+// ownEntry finds 1Key's entry and the command in it. The command is empty if
+// there is no entry, or one that is turned off or not understood.
+func ownEntry(src []byte, k agentKind) (from, to int, cmd []string) {
+	if k.id == "codex" {
+		from, to, ok := tomlFind(src)
+		if !ok || from < 0 {
+			return 0, 0, nil
+		}
+		return from, to, tomlCommand(src[from:to])
+	}
+	if !json.Valid(src) {
+		return 0, 0, nil
+	}
+	top, _, _ := jsonMembers(src, 0)
+	sec, _ := findMember(top, k.section)
+	if sec == nil {
+		return 0, 0, nil
+	}
+	list, _, _ := jsonMembers(src, sec.value)
+	own, _ := findMember(list, connectName)
+	if own == nil {
+		return 0, 0, nil
+	}
+	return own.value, own.stop, jsonCommand(src[own.value:own.stop])
+}
+
+// changeAgentFile replaces an agent's settings file by what change makes of it.
+func changeAgentFile(home string, k agentKind, change func(src []byte) ([]byte, error)) error {
+	path := filepath.Join(home, filepath.FromSlash(k.file))
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real // a linked settings file stays a link
+	}
+	src, err := readAgentFile(path)
+	if err != nil || k.id == "opencode" && exists(path+"c") {
+		return errAgentFile
+	}
+	out, err := change(src)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(out, src) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return errAgentWrite
+	}
+	// The agent may be running and have saved something meanwhile.
+	if now, err := readAgentFile(path); err != nil || !bytes.Equal(now, src) {
+		return errors.New("the settings file was changed by another program just now. Try again")
+	}
+	perm := fs.FileMode(0o600)
+	if fi, err := os.Stat(path); err == nil {
+		perm = fi.Mode().Perm()
+	}
+	if err := writeFileAtomic(path, out, perm); err != nil {
+		return errAgentWrite
+	}
+	return nil
 }
 
 // ---- JSON ----
@@ -254,14 +318,22 @@ func jsonState(src []byte, k agentKind, exe string) string {
 	case own == nil:
 		return "off"
 	}
-	// Other fields (a timeout, say) may be the user's own.
+	if cmd := jsonCommand(src[own.value:own.stop]); len(cmd) == 2 && cmd[0] == exe && cmd[1] == "mcp" {
+		return "on"
+	}
+	return "moved"
+}
+
+// jsonCommand is what an entry starts; empty if it is turned off or unclear.
+// Other fields (a timeout, say) may be the user's own.
+func jsonCommand(entry []byte) []string {
 	var have struct {
 		Command json.RawMessage `json:"command"`
 		Args    []string        `json:"args"`
 		Enabled *bool           `json:"enabled"`
 	}
-	if json.Unmarshal(src[own.value:own.stop], &have) != nil || have.Enabled != nil && !*have.Enabled {
-		return "moved"
+	if json.Unmarshal(entry, &have) != nil || have.Enabled != nil && !*have.Enabled {
+		return nil
 	}
 	var cmd []string
 	if json.Unmarshal(have.Command, &cmd) != nil {
@@ -269,10 +341,7 @@ func jsonState(src []byte, k agentKind, exe string) string {
 		_ = json.Unmarshal(have.Command, &one)
 		cmd = append([]string{one}, have.Args...)
 	}
-	if len(cmd) == 2 && cmd[0] == exe && cmd[1] == "mcp" {
-		return "on"
-	}
-	return "moved"
+	return cmd
 }
 
 func splice(src []byte, from, to int, with string) []byte {
@@ -380,15 +449,23 @@ func tomlState(src []byte, exe string) string {
 	case from < 0:
 		return "off"
 	}
-	m := tomlString.FindSubmatch(src[from:to])
-	if m == nil || !tomlArgs.Match(src[from:to]) {
-		return "moved"
+	if cmd := tomlCommand(src[from:to]); len(cmd) == 2 && cmd[0] == exe {
+		return "on"
+	}
+	return "moved"
+}
+
+// tomlCommand is what 1Key's table starts; empty if it is unclear.
+func tomlCommand(table []byte) []string {
+	m := tomlString.FindSubmatch(table)
+	if m == nil || !tomlArgs.Match(table) {
+		return nil
 	}
 	have := string(m[1][1 : len(m[1])-1])
-	if m[1][0] == '"' && json.Unmarshal(m[1], &have) != nil || have != exe {
-		return "moved"
+	if m[1][0] == '"' && json.Unmarshal(m[1], &have) != nil {
+		return nil
 	}
-	return "on"
+	return []string{have, "mcp"}
 }
 
 func tomlPut(src []byte, exe string, on bool) ([]byte, error) {

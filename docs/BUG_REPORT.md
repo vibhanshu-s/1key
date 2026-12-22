@@ -15,6 +15,8 @@ new test was also run on a copy of the old code and failed there.
 | 8 | `1key mcp` did not end when told to stop | Medium |
 | 9 | `"json": null` was sent as the text `null` | Low |
 | 10 | The private browser started even if password saving could not be turned off | Medium |
+| 11 | A connected agent could no longer start 1Key after its file was moved or replaced | Medium |
+| 12 | 1Key did not open if its port was taken, or while an earlier 1Key was closing | High |
 
 ## 1. Replacing a key accepted a placeholder
 
@@ -109,6 +111,34 @@ styles, and were missed when the look changed.
 **Cause.** `hardenProfile` ignored errors when it wrote the settings that turn off the
 browser's own password manager.
 **Repair.** The browser is not started then. **Test.** `TestLaunchFailsWithoutItsSettings`.
+
+## 11. Agents asked to reconnect in every session
+
+**Seen by the owner** in Claude Code after v0.1.0: "A connector needs to reconnect".
+**Cause.** An agent's settings hold the full path of the 1Key file. That file was gone
+(a clean-up of the project folder had deleted it), so the agent had nothing to start.
+Moving 1Key or replacing it by a newer version does the same to every user. The Agents
+page showed "Set up for a 1Key at another place", but only to someone who looked.
+**Repair.** When the app starts, it changes the path in its own entry if the file there
+is gone (`RepairAgents` in `internal/onekey/connect.go`). Entries that work, are turned
+off, or are unclear stay as they are.
+**Test.** `TestRepairAgentsWhoseFileIsGone`, `TestAppEveryday` (the real program).
+
+## 12. "The port is taken", "data is in use"
+
+**Seen by the owner** at the start of 1Key: a warning box with a command to type.
+**Cause.** 1Key insisted on port 4777, although another program, or Windows itself, can
+have it. In the same way it gave up at once if an earlier 1Key was still closing. And it
+deleted `run.json` of a running 1Key that was too busy to answer within two seconds.
+**Repair.** The next free port is used while the own one is taken (`ListenNear` in
+`internal/onekey/localnet.go`); the setting does not change. A start waits up to
+30 seconds for an earlier 1Key and shows its window if it answers (`openOrShow` in
+`cmd/1key/app.go`). `run.json` is left alone. Before the setup, where the taken port had
+also kept 1Key from opening twice, a note in the cache folder does that now.
+**Left.** A project connected with `1key use` has the port in its `.env` file. If that
+port changes, `1key use .` is needed again (README).
+**Test.** `TestTakenPortIsNoProblem`, `TestStartWaitsForTheOldOneToEnd`,
+`TestAppEveryday` (its port is taken from start to end, and it is started twice).
 
 ## Looked at and not an error
 

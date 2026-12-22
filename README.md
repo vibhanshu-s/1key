@@ -3,6 +3,8 @@
 Save website logins and API keys once. Let AI agents **use** them without ever
 **seeing** them. Everything stays on this computer behind one passphrase.
 
+Website and demo: <https://1key-app.vercel.app>
+
 > **Early release.** 1Key passes its own tests, but it has not been used with real
 > accounts yet and no outside security expert has reviewed it. Start with a login or
 > key that you can replace. Details: [docs/FINAL_REVIEW.md](docs/FINAL_REVIEW.md).

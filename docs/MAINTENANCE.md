@@ -34,7 +34,10 @@
 4. Start that very file and use it once by hand.
 5. Create the release on GitHub with the files of `dist/`.
 6. `node website/build.mjs --url https://<address>` checks the program against
-   `SHA256SUMS` and puts both on the site in `website/site/`. Publish that folder.
+   `SHA256SUMS` and puts both on the site in `website/site/`. Publish that folder. The address now is
+   <https://1key-app.vercel.app> (Vercel project `1key-app`): in a copy of the folder,
+   `npx vercel link --project 1key-app`, delete the `.env.local` it makes, then
+   `npx vercel deploy --prod`.
 
 `SHA256SUMS` proves that a file is whole, not who made it. For that a code-signing
 certificate would be needed.

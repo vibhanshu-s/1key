@@ -15,7 +15,7 @@ func TestAnswerInTerminal(t *testing.T) {
 	if _, err := s.svc.AddKey(ctx, AddKeyRequest{Name: "openai", Provider: "openai", Secret: []byte("sk-testtesttesttest0012")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "me", "FAKE-password"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "me", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	token, sealed := controlClient(t, s, ""), controlClient(t, s, testPass)

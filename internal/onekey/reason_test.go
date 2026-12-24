@@ -31,7 +31,7 @@ func TestReasonIsShownAndKept(t *testing.T) {
 	if _, err := s.svc.AddKey(ctx, AddKeyRequest{Name: "openai", Provider: "openai", Secret: []byte("sk-FAKEFAKEFAKEFAKE0001")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "me", "FAKE-password"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "me", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	cl, page := controlClient(t, s, ""), openPage(t, s, nil)

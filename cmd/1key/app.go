@@ -105,6 +105,10 @@ func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Servi
 	if exe == "" {
 		exe = selfPath()
 	}
+	starter, picker := startProject, pickFolder
+	if !desktop || runtime.GOOS != "windows" {
+		starter, picker = nil, nil
+	}
 	s.ctl.SetApp(onekey.AppOptions{
 		Exe: exe,
 		Setup: func(ctx context.Context, pass []byte, replace bool) (*onekey.Service, error) {
@@ -128,6 +132,7 @@ func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Servi
 				return onekey.Restore(ctx, dir, data, pass, o)
 			})
 		},
+		StartProject: starter, PickFolder: picker,
 		BackupDir: backupDir, ShowBackups: showFolder,
 		Show: show, Quit: s.quit, Home: userHome, AgentProxy: lateProxy(&s.agent), Terminal: !desktop,
 	})

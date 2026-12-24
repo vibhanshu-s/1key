@@ -71,6 +71,9 @@ func applyBrowserHooks(o *browser.Options) {
 	o.Headless = os.Getenv("ONEKEY_E2E_HEADLESS") != ""
 }
 
+// headless: no console windows on the screen of whoever runs the tests.
+func headless() bool { return os.Getenv("ONEKEY_E2E_HEADLESS") != "" }
+
 func applyWindowHooks(o *browser.Options) { o.Headless = os.Getenv("ONEKEY_E2E_HEADLESS") != "" }
 
 // noteTestLink gives the tests a second page of their own.

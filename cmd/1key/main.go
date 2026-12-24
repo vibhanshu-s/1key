@@ -67,6 +67,8 @@ Strict mode (no .env, keys locked to one program):
   exec -- <program>      Run <program> with run-only keys: in memory only, refused
                          to other programs (OS process check), gone when it exits
                          (--max-requests N, --rate N/min, --expires 2h).
+                         With --ask --key <name>, 1Key asks in its own window
+                         instead of here; agents start your projects that way
                          Not a sandbox: see "Strict mode" in README.md
   wrap <program>         Print a shell function so typing <program> uses exec
 
@@ -119,7 +121,7 @@ func run(args []string) int {
 			return 1
 		}
 	}
-	if cmd != "exec" {
+	if cmd != "exec" && cmd != "pick-folder" { // that one holds no secret, and loads what other programs add to folder windows
 		protect := onekey.ProtectProcess
 		if cmd == "mcp" {
 			protect = onekey.ProtectMCP
@@ -145,6 +147,8 @@ func run(args []string) int {
 		}
 	case "window":
 		err = frame.Main(rest) // started by the app only
+	case "pick-folder":
+		err = pickFolderMain(rest) // started by the app only
 	case "mcp":
 		err = serveMCP(ctx, os.Stdin, os.Stdout)
 	case "init":
@@ -524,10 +528,10 @@ func cmdRun(ctx context.Context, args []string) error {
 }
 
 func cmdAdd(ctx context.Context, args []string) error {
-	fs := newFlags("add", "add <openai|anthropic|gemini|openrouter|custom> [--name N] [--host api.example.com] [--auth bearer|basic|x-api-key|x-goog-api-key|header:<Name>|query:<param>]")
+	fs := newFlags("add", "add <openai|anthropic|gemini|openrouter|custom> [--name N] [--host api.example.com] [--auth bearer|basic|x-api-key|x-goog-api-key|authorization[:<Word>]|header:<Name>|query:<param>]")
 	name := fs.String("name", "", "key name (default: the provider name)")
 	host := fs.String("host", "", "custom provider only: the ONLY host this key may be sent to")
-	auth := fs.String("auth", "", "custom provider only: bearer (default), basic (enter username:key), x-api-key, x-goog-api-key, header:<Header-Name> or query:<param>")
+	auth := fs.String("auth", "", "custom provider only: bearer (default), basic (enter username:key), x-api-key, x-goog-api-key, authorization (the key alone), authorization:<Word>, header:<Header-Name> or query:<param>")
 	pos, err := parseInterleaved(fs, args)
 	if err != nil {
 		return err

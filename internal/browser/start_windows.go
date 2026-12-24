@@ -320,3 +320,35 @@ func spawn(exe string, args []string, inherit []windows.Handle, open, strict boo
 	}
 	return &winProc{h: pi.Process, pid: int(pi.ProcessId), job: job}, nil
 }
+
+// StartConsole starts a program of the user in a console window of its own. It
+// is an ordinary program: it does not inherit 1Key's protection, which would
+// break what it starts, and it goes on when 1Key ends.
+func StartConsole(exe string, args []string, dir, title string, hidden bool) error {
+	app, err1 := windows.UTF16PtrFromString(exe)
+	line, err2 := windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{exe}, args...)))
+	at, err3 := windows.UTF16PtrFromString(dir)
+	name, err4 := windows.UTF16PtrFromString(title)
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		return err
+	}
+	si := windows.StartupInfo{Title: name}
+	si.Cb = uint32(unsafe.Sizeof(si))
+	if TestDesktop != "" {
+		var err error
+		if si.Desktop, err = windows.UTF16PtrFromString(TestDesktop); err != nil {
+			return err
+		}
+	}
+	flags := uint32(windows.CREATE_NEW_CONSOLE)
+	if hidden {
+		flags = windows.CREATE_NO_WINDOW
+	}
+	var pi windows.ProcessInformation
+	// No environment is given: it gets ours, as from any terminal.
+	if err := windows.CreateProcessAsUser(childToken, app, line, nil, nil, false, flags, nil, at, &si, &pi); err != nil {
+		return err
+	}
+	_ = windows.CloseHandle(pi.Thread)
+	return windows.CloseHandle(pi.Process)
+}

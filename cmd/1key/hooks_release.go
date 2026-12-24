@@ -26,3 +26,5 @@ func applyTestHooks(*gateway.ProxyOptions) {}
 func noteTestLink(func() string)           {}
 func applyBrowserHooks(*browser.Options)   {}
 func applyWindowHooks(*browser.Options)    {}
+
+func headless() bool { return false }

@@ -44,7 +44,7 @@ func TestWithoutInternet(t *testing.T) {
 	if _, err := svc.AddKey(ctx, onekey.AddKeyRequest{Name: "far", Provider: "custom", Host: "api.offline.invalid", Secret: []byte("sk-offlineofflineoffline0001")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.AddLogin(ctx, "shop", "https://shop.offline.invalid/login", "me", "FAKE-password"); err != nil {
+	if _, err := svc.AddLogin(ctx, "shop", "https://shop.offline.invalid/login", onekey.LoginInput{Username: "me", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	var a struct{ Agent string }
@@ -66,7 +66,7 @@ func TestWithoutInternet(t *testing.T) {
 	if len(asks) != 1 {
 		t.Fatalf("%+v", asks)
 	}
-	if err := svc.Decide(ctx, asks[0].ID, true, nil); err != nil {
+	if err := svc.Decide(ctx, asks[0].ID, onekey.Answer{Allow: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-done; !strings.Contains(got, "Check your internet connection") {

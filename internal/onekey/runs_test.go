@@ -28,6 +28,7 @@ type fakeBinder struct {
 	ownerErr error
 	allowed  bool
 	alive    bool
+	dead     map[uint32]bool // PIDs that ended although the rest is alive
 }
 
 func (f *fakeBinder) Owner(gateway.Peer) (procpeer.Proc, error) {
@@ -43,7 +44,11 @@ func (f *fakeBinder) Allowed(gateway.Peer, procpeer.Proc) error {
 	}
 	return nil
 }
-func (f *fakeBinder) Alive(procpeer.Proc) bool { f.mu.Lock(); defer f.mu.Unlock(); return f.alive }
+func (f *fakeBinder) Alive(p procpeer.Proc) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.alive && !f.dead[uint32(p.PID)]
+}
 func (f *fakeBinder) set(allowed, alive bool) {
 	f.mu.Lock()
 	f.allowed, f.alive = allowed, alive

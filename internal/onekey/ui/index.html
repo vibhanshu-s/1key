@@ -104,6 +104,7 @@
     <nav aria-label="Pages">
       <button data-page="saved" class="active">Saved</button>
       <button data-page="agents">Agents<span id="agent-count" class="count hidden"></span></button>
+      <button data-page="projects">Projects</button>
       <button data-page="activity">Activity</button>
       <button data-page="settings">Settings</button>
     </nav>
@@ -140,9 +141,23 @@
       <div id="other-access" class="hidden"><h2>Terminal and .env access</h2><ul class="items"></ul></div>
     </section>
 
+    <section id="page-projects" class="page hidden">
+      <div class="head">
+        <p class="muted">Apps you build that need an API key. The key works only in the app started from here, or by an agent you allowed, and stops when the app ends.</p>
+        <button id="project-add" class="primary hidden"><svg><use href="#i-plus"/></svg>Add</button>
+      </div>
+      <ul id="projects" class="items"></ul>
+      <div id="no-projects" class="empty hidden">
+        <h2>Use a key in your own app</h2>
+        <p id="no-projects-text" class="muted"></p>
+        <button id="project-first" class="primary big">Add a project</button>
+      </div>
+      <p id="projects-note" class="hint">Everything the app loads can use the key while it runs, also packages it installs. A published app needs its own key, in the settings of its host.</p>
+    </section>
+
     <section id="page-activity" class="page hidden">
       <div class="card deep"><h2>What leaves this computer</h2>
-        <p class="muted">1Key itself contacts nobody: no account, no updates, no statistics. It only connects to websites you saved, when an agent you allowed uses them. A website opened for a sign-in may load parts from other sites, as in any browser.</p>
+        <p class="muted">1Key itself contacts nobody: no account, no updates, no statistics. It only connects to websites you saved, when an agent or project you allowed uses them. A website opened for a sign-in may load parts from other sites, as in any browser.</p>
         <ul id="sent" class="sent"></ul></div>
       <h2>Everything that happened</h2>
       <p class="hint">Passwords, keys and page contents are never written down.</p>
@@ -171,12 +186,14 @@
     <p id="ask-text" class="dialog-text"></p>
     <figure id="ask-why"><figcaption>The agent says</figcaption><blockquote id="ask-reason"></blockquote><p class="hint">These are its own words. 1Key can't check them.</p></figure>
     <dl id="ask-facts"></dl>
+    <label id="ask-all-row" class="check hidden"><input type="checkbox" id="ask-all"><span><span id="ask-all-name"></span><small>It can then work without asking you again</small></span></label>
     <p id="ask-list" class="note hidden" aria-live="polite"></p>
-    <details id="ask-more"><summary>Allow more at the same time</summary><div id="ask-also" class="also"></div></details>
+    <details id="ask-more"><summary>Choose what else to allow</summary><div id="ask-also" class="also"></div></details>
     <label>Your passphrase <input name="passphrase" type="password" autocomplete="off"></label>
     <p class="hint">Typing it proves it is you: other programs can click buttons too.</p>
+    <p id="ask-until" class="hint">This session ends when the agent closes, 1Key locks, you press Disconnect under Agents, or after 12 hours.</p>
     <p class="form-error" role="alert"></p>
-    <div class="dialog-actions"><button type="button" id="ask-deny">Don't allow</button><button type="submit" id="ask-allow" class="primary">Allow until it closes</button></div>
+    <div class="dialog-actions"><button type="button" id="ask-deny">Don't allow</button><button type="submit" id="ask-allow" class="primary">Allow for this session</button></div>
   </form>
 </dialog>
 
@@ -188,26 +205,30 @@
       <p class="hint">For a login, paste the link of its sign-in page.</p>
     </div>
     <div data-step="2" class="choice">
-      <button type="button" value="login"><b>Login details</b><span>Username and password</span></button>
+      <button type="button" value="login"><b>Login details</b><span>Email, username or phone number, and password</span></button>
       <button type="button" value="api"><b>API key</b><span>For apps and scripts</span></button>
     </div>
     <div data-step="3" class="fields">
       <div data-for="login" class="fields">
-        <label>Username or email <input name="username" spellcheck="false" autocomplete="off"></label>
+        <label>Email <input name="email" inputmode="email" spellcheck="false" autocomplete="off"></label>
+        <label>Username or phone number <input name="username" spellcheck="false" autocomplete="off"></label>
+        <p class="hint">One is enough. With both, 1Key gives the website the one it asks for.</p>
         <label>Password <input name="password" type="password" autocomplete="new-password"></label>
         <p class="hint">If the site asks for a 2FA code, an agent's sign-in pauses and asks you to finish it here. 1Key never stores a 2FA secret.</p>
       </div>
       <div data-for="api" class="fields">
         <label>API key <input name="secret" type="password" autocomplete="new-password" spellcheck="false"></label>
+        <label class="userkey hidden"><span id="userkey-name"></span> <input name="keyuser" spellcheck="false" autocomplete="off"></label>
+        <p id="userkey-hint" class="hint hidden">Some websites give you a username or ID together with the key. Leave this empty if yours did not.</p>
         <p id="add-dest" class="hint"></p>
         <details><summary>How the key is sent</summary>
           <label>Address of the API <input name="host" spellcheck="false" placeholder="api.example.com"></label>
           <label>Method <select name="auth">
             <option value="bearer">Authorization: Bearer (most common)</option><option value="basic">Username and key (username:key)</option>
             <option value="x-api-key">x-api-key header</option><option value="x-goog-api-key">x-goog-api-key header</option>
+            <option value="authorization">Authorization: only the key</option><option value="word">Authorization: another word, then the key…</option>
             <option value="header">Another header…</option><option value="query">In the address…</option></select></label>
-          <label class="slot hidden">Header or parameter name <input name="slot" spellcheck="false" placeholder="X-Api-Token"></label>
-          <label class="userkey hidden">Username for this key <input name="keyuser" spellcheck="false" autocomplete="off" placeholder="your account name"></label>
+          <label class="slot hidden"><span class="slot-name"></span> <input name="slot" spellcheck="false" autocomplete="off"></label>
         </details>
       </div>
       <label>Name <input name="name" spellcheck="false" maxlength="40" autocomplete="off" required></label>
@@ -218,13 +239,36 @@
   </form>
 </dialog>
 
+<dialog id="dlg-project" class="dialog wide" aria-labelledby="dlg-project-title">
+  <form id="dlg-project-form" novalidate autocomplete="off">
+    <h2 id="dlg-project-title">Add a project</h2>
+    <div class="fields">
+      <label>Folder <input name="folder" spellcheck="false" autocomplete="off" placeholder="C:\Projects\my-app"></label>
+      <button type="button" id="project-pick" class="hidden">Choose folder</button>
+      <label>Command that starts it <input name="command" spellcheck="false" autocomplete="off" placeholder="npm run dev"></label>
+      <fieldset class="also"><legend>Keys it may use</legend><div id="project-keys"></div></fieldset>
+      <p id="project-env" class="hint" aria-live="polite"></p>
+    </div>
+    <p class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+
 <dialog id="dlg-edit" class="dialog" aria-labelledby="dlg-edit-title" aria-describedby="dlg-edit-text">
   <form id="dlg-edit-form" novalidate autocomplete="off">
     <h2 id="dlg-edit-title"></h2>
     <p id="dlg-edit-text" class="dialog-text"></p>
-    <div data-for="login"><label>New username (leave empty to keep) <input name="username" spellcheck="false" autocomplete="off"></label>
+    <div data-for="login"><p class="hint">Leave empty what should stay as it is.</p>
+      <label>New email <input name="email" inputmode="email" spellcheck="false" autocomplete="off"></label>
+      <label>New username or phone number <input name="username" spellcheck="false" autocomplete="off"></label>
       <label>New password <input name="password" type="password" autocomplete="new-password"></label></div>
-    <div data-for="api"><label>New API key <input name="secret" type="password" autocomplete="new-password" spellcheck="false"></label></div>
+    <div data-for="api"><label class="userkey hidden">New username for this key <input name="keyuser" spellcheck="false" autocomplete="off" placeholder="Leave empty to keep it"></label>
+      <label>New API key <input name="secret" type="password" autocomplete="new-password" spellcheck="false" placeholder="Leave empty to keep it"></label>
+      <details id="edit-method"><summary>How the key is sent</summary>
+        <p class="hint">If the website does not accept the key, its instructions for developers say how to send it. You don't need the key again to change this.</p>
+        <label>Method <select name="auth"></select></label>
+        <label class="slot hidden"><span class="slot-name"></span> <input name="slot" spellcheck="false" autocomplete="off"></label>
+      </details></div>
     <p class="form-error" role="alert"></p>
     <div class="dialog-actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Save</button></div>
   </form>

@@ -27,6 +27,16 @@ var (
 // describeAsk quotes the program's path: a file name can hold anything, also
 // codes that would change what the terminal shows.
 func describeAsk(q onekey.AskInfo) string {
+	if q.Kind == onekey.KindProject {
+		out := fmt.Sprintf("%q wants to start %q (%q) in the folder %q and let it use %q, sent to %q", q.Program, q.Command, q.Exe, q.Folder, q.Keys, q.Site)
+		if q.Reason != "" {
+			out += fmt.Sprintf("; its reason, in its own words: %q", q.Reason)
+		}
+		return out
+	}
+	if q.Kind == onekey.KindAddress {
+		return fmt.Sprintf("the login %q, saved for %q, would from now on also be typed at %q, where that website signs people in", q.Item, q.Site, q.To)
+	}
 	kind := "the API key"
 	if q.Kind == onekey.KindLogin {
 		kind = "the login"

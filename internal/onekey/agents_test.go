@@ -150,7 +150,7 @@ func TestLoginIsStoredEncryptedAndNeverAKey(t *testing.T) {
 	ctx := context.Background()
 	s, _ := agentStack(t)
 	pw, name := canary.NewRegistered("login-pw"), "owner-name@example.test"
-	k, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login?next=1", name, pw.Value)
+	k, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login?next=1", LoginInput{Username: name, Password: pw.Value})
 	if err != nil || k.Kind != KindLogin || k.UpstreamHost != "api.example.test" {
 		t.Fatalf("%+v %v", k, err)
 	}
@@ -173,11 +173,11 @@ func TestLoginIsStoredEncryptedAndNeverAKey(t *testing.T) {
 		t.Fatal("API key saved with the login marker")
 	}
 	// Editing keeps the username when none is given, and needs the shown host.
-	if err := s.svc.EditLogin(ctx, "shop", "evil.example.test", "", "new-password"); !errors.Is(err, ErrHostChanged) {
+	if err := s.svc.EditLogin(ctx, "shop", "evil.example.test", LoginInput{Username: "", Password: "new-password"}); !errors.Is(err, ErrHostChanged) {
 		t.Fatalf("edit: %v", err)
 	}
 	pw2 := canary.NewRegistered("login-pw2")
-	if err := s.svc.EditLogin(ctx, "shop", "api.example.test", "", pw2.Value); err != nil {
+	if err := s.svc.EditLogin(ctx, "shop", "api.example.test", LoginInput{Username: "", Password: pw2.Value}); err != nil {
 		t.Fatal(err)
 	}
 	a := &agentSession{id: "a", allowed: map[string]bool{"shop": true}, ended: make(chan struct{})}
@@ -190,8 +190,38 @@ func TestLoginIsStoredEncryptedAndNeverAKey(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// An email address on its own can be added later, and nothing else changes.
+	now := func() (got loginSecret) {
+		t.Helper()
+		a.allowed["shop"] = true // a change ends the permission
+		if err := s.svc.useLogin(ctx, a, "shop", func(_ context.Context, l loginSecret) error { got = l; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for _, c := range []struct {
+		in          LoginInput
+		email, user string
+	}{
+		{LoginInput{Username: "shop_owner"}, name, "shop_owner"},
+		{LoginInput{Email: "second@example.test"}, "second@example.test", "shop_owner"},
+		{LoginInput{Username: "third@example.test"}, "third@example.test", "shop_owner"},
+	} {
+		if err := s.svc.EditLogin(ctx, "shop", "api.example.test", c.in); err != nil {
+			t.Fatal(err)
+		}
+		if l := now(); l.Email != c.email || l.Username != c.user || l.Password != pw2.Value {
+			t.Errorf("after %+v: %q %q", c.in, l.Email, l.Username)
+		}
+	}
+	if err := s.svc.EditLogin(ctx, "shop", "api.example.test", LoginInput{Username: " "}); !errors.Is(err, ErrNoChange) {
+		t.Errorf("nothing to change: %v", err)
+	}
+	if _, err := s.svc.AddLogin(ctx, "bad", "https://shop.test/", LoginInput{Email: "shop_owner", Password: "goodpass"}); !errors.Is(err, ErrBadEmail) {
+		t.Errorf("not an email address: %v", err)
+	}
 	for _, l := range [][2]string{{"u", "abc"}, {"u", strings.Repeat("x", 1025)}, {"u\n", "goodpass"}, {"u", "bad\npass"}} {
-		if _, err := s.svc.AddLogin(ctx, "bad", "https://shop.test/", l[0]+"\nx", l[1]); err == nil {
+		if _, err := s.svc.AddLogin(ctx, "bad", "https://shop.test/", LoginInput{Username: l[0] + "\nx", Password: l[1]}); err == nil {
 			t.Errorf("accepted %q", l)
 		}
 	}
@@ -261,7 +291,7 @@ func TestAgentNeedsPermission(t *testing.T) {
 	if _, err := s.svc.AddKey(ctx, AddKeyRequest{Name: "openai", Provider: "openai", Secret: fakeKey(key)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "me", "FAKE-password"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "me", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	cl := controlClient(t, s, "") // all `1key mcp` has: the control token
@@ -454,7 +484,7 @@ func TestPermissionWaitsForClickAndLockIsInstant(t *testing.T) {
 	if len(asks) != 1 {
 		t.Fatal(asks)
 	}
-	if err := s.svc.Decide(ctx, asks[0].ID, true, nil); err != nil {
+	if err := s.svc.Decide(ctx, asks[0].ID, Answer{Allow: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil { // the waiting call simply continues
@@ -553,6 +583,10 @@ func TestLoginCleaner(t *testing.T) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
+	both := newLoginCleaner(loginSecret{Username: "shop_owner", Email: "alice.w@example.test", Password: "correct horse"})
+	if got := both.clean("shop_owner, ALICE.W@example.test, alice.w"); got != removedMark+", "+removedMark+", "+removedMark {
+		t.Errorf("email and username: %q", got)
+	}
 	// An accent saved as a character of its own; pages have it joined.
 	d := newLoginCleaner(loginSecret{Password: "Ma\u0308rchen-55"})
 	for _, form := range []string{"M\u00e4rchen-55", "Ma\u0308rchen-55", enc("M\u00e4rchen-55"), enc("Ma\u0308rchen-55"), `M\u00e4rchen-55`} {
@@ -618,7 +652,7 @@ func TestDenialsAddUp(t *testing.T) {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 		if _, asks := s.svc.Agents(ctx); len(asks) == 1 {
-			if err := s.svc.Decide(ctx, asks[0].ID, false, nil); err != nil {
+			if err := s.svc.Decide(ctx, asks[0].ID, Answer{Allow: false}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -655,7 +689,7 @@ func TestParallelSignInAndLock(t *testing.T) {
 		}
 		return p, err
 	})
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "Some.Owner@example.test", "FAKE-password"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "Some.Owner@example.test", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	id, err := s.svc.ConnectAgent(ctx, testPeer, "a")

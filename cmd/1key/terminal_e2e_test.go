@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,8 +63,12 @@ func TestTerminalOnlyWithAgent(t *testing.T) {
 	if s := hello["instructions"].(string); !strings.Contains(s, "1key allow") || strings.Contains(s, "sign_in") {
 		t.Fatal(s)
 	}
-	if n := len(agent.rpc("tools/list", nil)["result"].(map[string]any)["tools"].([]any)); n != 2 {
-		t.Fatalf("%d tools offered", n)
+	var offered []string
+	for _, x := range agent.rpc("tools/list", nil)["result"].(map[string]any)["tools"].([]any) {
+		offered = append(offered, x.(map[string]any)["name"].(string))
+	}
+	if !slices.Equal(offered, []string{"list_accounts", "api_request", "project_command"}) {
+		t.Fatalf("offered: %v", offered)
 	}
 	if txt, bad := agent.tool("list_accounts", nil); !bad || !strings.Contains(txt, "1key run") {
 		t.Fatalf("not running: %s", txt)
@@ -148,6 +153,20 @@ func TestTerminalOnlyWithAgent(t *testing.T) {
 	id = shows(`(?s)"second" for .*1key deny (ask_[0-9a-f]+)`)
 	e.run(pass+"\n", "deny", id)
 	if a := <-c; !a.bad || !strings.Contains(a.txt, "did not allow") || up.Count() != n {
+		t.Fatal(a.txt)
+	}
+
+	// Starting a project is asked and answered here too, with the reason.
+	c = make(chan answer, 1)
+	go func() {
+		txt, bad := agent.tool("project_command", map[string]any{"accounts": []string{"openai"}, "folder": work, "command": "go version", "reason": "Try the shop"})
+		c <- answer{txt, bad}
+	}()
+	id = shows(`(?s)wants to start .*?1key allow (ask_[0-9a-f]+)`)
+	if out := e.run(pass+"\n", "allow", id); !strings.Contains(out, `"go version"`) || !strings.Contains(out, `"Try the shop"`) || !strings.Contains(out, "openai") {
+		t.Fatalf("the user was not told what starts: %s", out)
+	}
+	if a := <-c; a.bad || !strings.Contains(a.txt, "exec --ask --key openai -- go version") {
 		t.Fatal(a.txt)
 	}
 

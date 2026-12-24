@@ -16,6 +16,7 @@ see [What must be checked on a real Linux computer](#what-must-be-checked-on-a-r
 | `1key use`, `1key exec`, `1key wrap` | Yes | |
 | Dashboard page (`1key dashboard`) | Yes, in your own browser | Optional; nothing needs it for API keys |
 | The 1Key window (`1key` without a command) | **No**: says so and exits with 1 | `1key run` |
+| `project_command`, `exec --ask`: agents start your project with a saved key | Yes, answered with `1key allow` | "For this session" exists only in the window of 1Key for Windows |
 | Signing in to websites (`sign_in`, `page`) | **No**: agents are not offered it, and get a clear answer if they try. You are not asked for permission first | A saved API key, or 1Key on Windows |
 | Restoring a backup, and opening 1Key with a backup code | **No**: both exist only in the window | Copy the data folder while 1Key is stopped |
 

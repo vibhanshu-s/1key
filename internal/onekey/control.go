@@ -45,7 +45,7 @@ const (
 )
 
 // Version is the 1Key version string.
-const Version = "0.1.4"
+const Version = "0.1.5"
 
 // ControlServer serves the control API and dashboard.
 type ControlServer struct {
@@ -556,12 +556,23 @@ func (c *ControlServer) handleAPI(w http.ResponseWriter, r *http.Request, path s
 				Secret     string `json:"secret"`
 				Passphrase string `json:"passphrase"`
 				Host       string `json:"host"` // destination the user was shown
+				// Only from the window, which has fields for them (EditKey).
+				Username *string `json:"username"`
+				Auth     string  `json:"auth"`
 			}
 			if err = decodeBody(r, &b); err == nil {
 				if err = c.checkPassphrase(ctx, s, &b.Passphrase); err == nil {
 					secret := []byte(b.Secret)
 					b.Secret = ""
-					err = s.RotateKey(ctx, name, b.Host, secret)
+					if b.Username != nil || b.Auth != "" {
+						e := KeyEdit{Auth: b.Auth, Secret: secret}
+						if b.Username != nil {
+							e.Username = *b.Username
+						}
+						err = s.EditKey(ctx, name, b.Host, e)
+					} else {
+						err = s.RotateKey(ctx, name, b.Host, secret)
+					}
 				}
 			}
 		case "revoke":

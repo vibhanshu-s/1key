@@ -139,8 +139,8 @@
 
   function gate(which) {
     isOpen = false;
-    items = []; clients = []; drawn = null; // a closed 1Key does not keep names around
-    for (const e of $$("#items, #expired ul, #activity, #sent, #clients, #more-clients ul, #agents, #other-access ul, #ask-facts, #ask-reason, #ask-also, #about, #connect-code, #backup-text, #ask-title, #ask-list, #add-dest, #dlg-edit-title, #dlg-edit-text, #dlg-sure-title, #dlg-sure-text")) e.replaceChildren();
+    items = []; clients = []; drawn = null; projects = { projects: [], keys: [] }; drawnProjects = ""; // a closed 1Key does not keep names around
+    for (const e of $$("#items, #projects, #project-keys, #project-env, #expired ul, #activity, #sent, #clients, #more-clients ul, #agents, #other-access ul, #ask-facts, #ask-reason, #ask-also, #about, #connect-code, #backup-text, #ask-title, #ask-list, #add-dest, #dlg-edit-title, #dlg-edit-text, #dlg-sure-title, #dlg-sure-text")) e.replaceChildren();
     for (const x of $$("dialog form")) x.reset();
     editing = sureAct = null;
     show($("#toast"), false);
@@ -286,12 +286,13 @@
     show(c, s.agents.length > 0);
     drawAsk(s.asks);
     if (page === "agents") drawAgents();
+    if (page === "projects") loadProjects().catch(() => {});
   }
   setInterval(() => { if (state) poll(); }, 1500);
 
   // ---- an agent asks ----
 
-  let asking = null, armedAt = 0, lastKey = 0, sending = false;
+  let askYes = "", asking = null, askingKind = "", armedAt = 0, lastKey = 0, sending = false;
   addEventListener("keydown", () => { lastKey = Date.now(); }, true);
   // Buttons work only after the question has been on screen for a moment, so
   // a click or key meant for something else cannot answer it.
@@ -303,15 +304,18 @@
   };
   // What the passphrase will allow is always spelled out, and any change to
   // it starts the pause again.
-  const alsoPicked = () => $("#ask-more").open ? $$("#ask-also input:checked").map(i => i.value) : [];
+  const askAll = $("#ask-all");
+  const alsoPicked = () => askAll.checked ? $$("#ask-also input").map(i => i.value) : $("#ask-more").open ? $$("#ask-also input:checked").map(i => i.value) : [];
   function drawPicked() {
+    show($("#ask-more"), !askAll.checked && $("#ask-also").children.length > 0);
     const more = alsoPicked();
     show($("#ask-list"), more.length > 0);
-    $("#ask-list").textContent = more.length ? "Your passphrase will also allow: " + more.join(", ") + "." : "";
-    $("#ask-allow").textContent = more.length ? "Allow all " + (more.length + 1) : "Allow until it closes";
+    $("#ask-list").textContent = more.length ? "Your passphrase will also allow: " + more.join(", ") + "." + (askAll.checked && [askingKind, ...$$("#ask-also input").map(i => i.dataset.kind)].includes("api") ? " It may also start your projects with these API keys." : "") : "";
+    $("#ask-allow").textContent = more.length ? "Allow all " + (more.length + 1) : askYes;
     arm();
   }
   $("#ask-also").addEventListener("change", drawPicked);
+  askAll.addEventListener("change", drawPicked);
   $("#ask-more").addEventListener("toggle", drawPicked);
   addEventListener("focus", () => { if (asking) arm(); });
   function drawAsk(asks) {
@@ -320,27 +324,37 @@
     if (asking || sending || !asks.length) return;
     if (document.hidden && window.Notification && Notification.permission === "granted" && drawAsk.told !== asks[0].id) {
       drawAsk.told = asks[0].id;
-      const n = new Notification("1Key needs your permission", { body: asks[0].agent + " wants to use " + asks[0].item, tag: "1key", icon: "icon.png" });
+      const n = new Notification("1Key needs your permission", { body: asks[0].kind === "project" ? "Start " + asks[0].item + " with " + asks[0].keys + "?" : asks[0].kind === "address" ? "Use " + asks[0].item + " at " + asks[0].to + " too?" : asks[0].agent + " wants to use " + asks[0].item, tag: "1key", icon: "icon.png" });
       n.onclick = () => { window.focus(); n.close(); };
     }
     // Wait while the user is typing, and longer if that is in another dialog.
     // Then the question goes on top of it; what was typed there stays.
     if (Date.now() - lastKey < ($("dialog[open]") ? 5000 : 1500)) return;
     const a = asks[0];
-    asking = a.id;
-    $("#ask-title").textContent = "Let " + a.agent + " use " + a.item + "?";
-    $("#ask-text").textContent = a.kind === "login" ? "1Key will sign in to the website for it. It can then read and do things there as you, but never sees your username or password."
+    asking = a.id; askingKind = a.kind;
+    const app = a.kind === "project"; // an app of the user, not an agent
+    const moved = a.kind === "address"; // the website signs in somewhere else
+    $("#ask-title").textContent = app ? "Start " + a.item + " with " + a.keys + "?" : moved ? "Use " + a.item + " at " + a.to + " too?" : "Let " + a.agent + " use " + a.item + "?";
+    $("#ask-text").textContent = app ? "This command, and everything it starts, can then use " + (a.keys.includes(", ") ? "these keys" : "this key") + ", but never sees the real one. Until 1Key locks, " + (a.program.startsWith("1Key, ") ? "you" : "the same program") + " can start it again without this question."
+      : moved ? "To sign in, " + a.site + " sent 1Key to another address. If you know it and usually sign in there, allow it: 1Key will then type this login there from now on. If it looks strange, don't."
+      : a.kind === "login" ? "1Key will sign in to the website for it. It can then read and do things there as you, but never sees your username or password."
       : "1Key will make requests with this key for it. It can do whatever the key allows, but never sees the key.";
-    $("#ask-facts").replaceChildren(el("dt", {}, "Website"), el("dd", {}, a.site),
+    show($("#ask-why"), !moved && (!app || !!a.reason));
+    $("#ask-facts").replaceChildren(...(app ? [["Folder", a.folder], ["Command", a.command], ["Program", a.exe]] : []).flatMap(([t, d]) => [el("dt", {}, t), el("dd", {}, d)]),
+      el("dt", {}, app ? "Used at" : moved ? "Saved for" : "Website"), el("dd", {}, a.site),
+      ...(moved ? [el("dt", {}, "Sign-in at"), el("dd", {}, a.to)] : []),
       ...(a.first ? [el("dt", {}, "First request"), el("dd", {}, a.first)] : []), el("dt", {}, "Started by"), el("dd", {}, a.program));
     $("#ask-reason").textContent = a.reason || "It gave no reason.";
     $("#ask-reason").classList.toggle("given", !!a.reason);
     show($("#ask-why .hint"), !!a.reason);
     const have = (state.agents.find(x => x.id === a.agent_id) || { items: {} }).items;
-    const more = items.filter(k => k.status === "active" && k.name !== a.item && !(k.name in have));
-    $("#ask-also").replaceChildren(...more.map(k => el("label", {}, el("input", { type: "checkbox", value: k.name }), k.name + " (" + kindText(k.kind).toLowerCase() + ")")));
-    show($("#ask-more"), more.length > 0);
+    const more = app || moved ? [] : items.filter(k => k.status === "active" && k.name !== a.item && !(k.name in have));
+    $("#ask-also").replaceChildren(...more.map(k => el("label", {}, el("input", { type: "checkbox", value: k.name, "data-kind": k.kind }), k.name + " (" + kindText(k.kind).toLowerCase() + ")")));
+    // With nothing else saved, a session still means its projects.
+    $("#ask-all-name").textContent = more.length ? "Everything else saved here too" : "Starting your projects with it too";
+    show($("#ask-all-row"), more.length > 0 || a.kind === "api"); show($("#ask-until"), !app && !moved);
     $("#ask-more").open = false;
+    askYes = app ? "Start it" : moved ? "Use it there too" : "Allow for this session";
     askForm.reset();
     $(".form-error", askDlg).textContent = "";
     drawPicked();
@@ -351,7 +365,7 @@
     if (!asking || Date.now() < armedAt) throw new Error("Please check the question first, then allow it.");
     if (!v.passphrase) throw new Error("Type your passphrase to allow this.");
     sending = true;
-    try { await api("POST", "asks/" + encodeURIComponent(asking) + "/allow", { passphrase: v.passphrase, also: alsoPicked() }); }
+    try { await api("POST", "asks/" + encodeURIComponent(asking) + "/allow", { passphrase: v.passphrase, also: alsoPicked(), session: askAll.checked }); }
     finally { sending = false; $("#ask-deny").disabled = Date.now() < armedAt; }
     asking = null; askDlg.close();
   });
@@ -412,7 +426,7 @@
     $(".form-error", addForm).textContent = "";
     only(addForm, kind);
     drawDest();
-    (n === 1 ? f("link") : n === 2 ? $(".choice button", addForm) : f(kind === "login" ? "username" : "secret")).focus();
+    (n === 1 ? f("link") : n === 2 ? $(".choice button", addForm) : f(kind === "login" ? "email" : "secret")).focus();
     grow(from, addDlg.offsetHeight);
   }
   // The window changes size smoothly between the steps.
@@ -422,12 +436,28 @@
   }
   for (const b of $$(".choice button", addForm)) b.addEventListener("click", () => { kind = b.value; goStep(3); });
   $("#add-back").addEventListener("click", () => goStep(step - 1));
+  // The way a key is sent, as two fields: "header:X-Token" is a header and its name.
+  function setMethod(form, style) {
+    const e = form.elements, i = style.indexOf(":"), kind = i < 0 ? style : style.slice(0, i);
+    e.auth.value = i > 0 && kind === "authorization" ? "word" : kind;
+    e.slot.value = i < 0 ? "" : style.slice(i + 1);
+    drawSlot(form);
+  }
+  function methodOf(form) {
+    const e = form.elements, m = e.auth.value;
+    return m === "word" ? "authorization:" + e.slot.value.trim() : m === "header" || m === "query" ? m + ":" + e.slot.value.trim() : m;
+  }
+  function drawSlot(form) {
+    const m = form.elements.auth.value, names = { header: ["Name of the header", "X-Api-Token"], query: ["Name in the address", "api_key"], word: ["The word", "Token"] }[m];
+    show($(".slot", form), !!names);
+    if (names) { $(".slot-name", form).textContent = names[0]; form.elements.slot.placeholder = names[1]; }
+  }
   function drawDest() {
     $("#add-dest").textContent = f("host").value ? "This key will only ever be sent to " + f("host").value + "." + (guess && !guess.known && f("host").value === guess.api_host ? " Check that this is the API's address." : "") : "";
-    show($(".slot", addForm), f("auth").value === "header" || f("auth").value === "query");
-    const basic = f("auth").value === "basic";
-    show($(".userkey", addForm), basic);
-    if (basic && kind === "api") $("details", addForm).open = true;
+    drawSlot(addForm);
+    const basic = f("auth").value === "basic", unknown = !!guess && !guess.known;
+    show($(".userkey", addForm), basic || unknown); show($("#userkey-hint"), unknown && !basic);
+    $("#userkey-name").textContent = (guess && guess.user) || (basic ? "Username that goes with the key" : "Username that goes with the key (optional)");
   }
   async function lookAt() {
     const link = f("link").value.trim();
@@ -435,7 +465,8 @@
     const g = await api("POST", "guess", { link });
     if (f("link").value.trim() !== link) return;
     guess = g; g.asked = link;
-    f("host").value = g.api_host; f("auth").value = g.auth;
+    f("host").value = g.api_host; setMethod(addForm, g.auth);
+    f("keyuser").value = g.username;
     if (!named) f("name").value = freeName(g.name);
     drawDest();
   }
@@ -453,17 +484,25 @@
   f("name").addEventListener("input", () => { named = f("name").value !== ""; });
   f("host").addEventListener("input", drawDest);
   f("auth").addEventListener("change", drawDest);
+  // A username is only sent with "username and key": filling it in chooses that.
+  f("keyuser").addEventListener("input", () => {
+    if (!guess || guess.known) return;
+    const has = f("keyuser").value.trim() !== "";
+    if (has && f("auth").value === "bearer") { f("auth").value = "basic"; guess.byUser = true; }
+    else if (!has && guess.byUser && f("auth").value === "basic") { f("auth").value = "bearer"; guess.byUser = false; }
+    drawDest();
+  });
   onSubmit(addForm, async v => {
     if (!v.link.trim()) throw new Error("Paste the link of the website first.");
     await lookAt();
     if (step === 1) { goStep(2); return; }
     const name = (v.name || f("name").value).trim().replace(/\s+/g, "-"); // names have no spaces
-    if (kind === "login") await api("POST", "logins", { name, link: v.link, username: v.username, password: v.password });
+    if (kind === "login") await api("POST", "logins", { name, link: v.link, email: v.email, username: v.username, password: v.password });
     else {
-      const host = f("host").value.trim().toLowerCase(), auth = f("auth").value;
+      const host = f("host").value.trim().toLowerCase(), auth = methodOf(addForm);
       const builtin = guess.provider !== "custom" && host === guess.api_host && auth === guess.auth;
       await api("POST", "keys", { name, secret: v.secret, provider: builtin ? guess.provider : "custom", host: builtin ? "" : host,
-        auth: builtin ? "" : auth === "header" || auth === "query" ? auth + ":" + v.slot.trim() : auth,
+        auth: builtin ? "" : auth,
         username: auth === "basic" ? f("keyuser").value.trim() : "" });
     }
     addDlg.close();
@@ -477,6 +516,10 @@
 
   // ---- editing ----
 
+  const editForm = $("#dlg-edit-form"), editAuth = editForm.elements.auth;
+  editAuth.append(...[...f("auth").options].map(o => o.cloneNode(true)));
+  const drawEdit = () => { drawSlot(editForm); show($(".userkey", editForm), editAuth.value === "basic"); editForm.elements.keyuser.placeholder = editing.auth_style === "basic" ? "Leave empty to keep it" : ""; };
+  editAuth.addEventListener("change", drawEdit);
   function edit(k) {
     const d = $("#dlg-edit");
     editing = k;
@@ -485,13 +528,14 @@
     $("#dlg-edit-text").textContent = "It is only used at " + k.upstream_host + ". What is saved now cannot be shown, only replaced.";
     $(".form-error", d).textContent = "";
     only(d, k.kind);
+    if (k.kind === "api") { setMethod(editForm, k.auth_style); show($("#edit-method"), k.provider === "custom"); $("#edit-method").open = false; drawEdit(); }
     d.showModal();
-    $("[data-for=" + k.kind + "] input", d).focus();
+    $("[data-for=" + k.kind + "] input" + (k.kind === "api" ? "[name=secret]" : ""), d).focus();
   }
-  onSubmit($("#dlg-edit-form"), async v => {
+  onSubmit(editForm, async v => {
     const k = editing, at = encodeURIComponent(k.name);
-    if (k.kind === "login") await api("POST", "logins/" + at + "/edit", { host: k.upstream_host, username: v.username, password: v.password });
-    else await api("POST", "keys/" + at + "/rotate", { host: k.upstream_host, secret: v.secret });
+    if (k.kind === "login") await api("POST", "logins/" + at + "/edit", { host: k.upstream_host, email: v.email, username: v.username, password: v.password });
+    else await api("POST", "keys/" + at + "/rotate", { host: k.upstream_host, secret: v.secret, username: editAuth.value === "basic" ? v.keyuser : "", auth: k.provider === "custom" ? methodOf(editForm) : "" });
     $("#dlg-edit").close();
     toast(k.name + " is updated.");
     await loadItems();
@@ -536,7 +580,7 @@
     list.replaceChildren(...state.agents.map(a => {
       const used = Object.entries(a.items).map(([n, c]) => n + (c ? " (used " + c + (c === 1 ? " time)" : " times)") : ""));
       // No logo here: the name is what the program calls itself.
-      return item(a.name, (used.length ? "Allowed: " + used.join(", ") : "Nothing allowed yet") + (a.denied.length ? " \u00b7 not allowed: " + a.denied.join(", ") : "") + " \u00b7 " + programName(a.program) + ", since " + when(a.started_at),
+      return item(a.name, (a.session ? "Allowed for this session: " + (used.join(", ") || "nothing any more") : used.length ? "Allowed: " + used.join(", ") : "Nothing allowed yet") + (a.denied.length ? " \u00b7 not allowed: " + a.denied.join(", ") : "") + " \u00b7 " + programName(a.program) + ", since " + when(a.started_at),
         a.denied.length ? button("Let it ask again", "ask-again", "", () => attempt(async () => { await api("POST", "agents/" + encodeURIComponent(a.id) + "/ask-again"); await poll(); })) : null,
         button("Disconnect", "end", "danger", () => attempt(async () => { await api("POST", "agents/" + encodeURIComponent(a.id) + "/end"); await poll(); })));
     }));
@@ -588,6 +632,60 @@
     show($("#other-access"), runs.length + env.length > 0);
   }
 
+  // ---- projects ----
+
+  const projectDlg = $("#dlg-project"), projectForm = $("#dlg-project-form");
+  let projects = { projects: [], keys: [] }, drawnProjects = "";
+  async function loadProjects(now) {
+    now = now || await api("GET", "projects");
+    if (!isOpen) return;
+    projects = now;
+    const sig = JSON.stringify(now);
+    if (sig === drawnProjects) return;
+    drawnProjects = sig;
+    const list = now.projects, act = (p, what) => attempt(async () => loadProjects(await api("POST", "projects/" + p.id + "/" + what)));
+    $("#projects").replaceChildren(...list.map(p => {
+      const on = p.runs.length > 0;
+      const li = item(p.name, (on ? "Running" : p.command) + " \u00b7 " + p.keys.join(", ") + " \u00b7 " + p.folder,
+        on ? button("Stop access", "stop", "danger", () => act(p, "stop")) : now.can_start ? button("Start", "start", "primary", () => attempt(async () => { await loadProjects(await api("POST", "projects/" + p.id + "/start")); toast(p.allowed ? "Starting in its own window." : "Starting. 1Key will ask you in a moment."); })) : null,
+        button("Remove", "remove-project", "quiet", () => sure("Remove " + p.name + "?", "It goes from this list" + (on ? ", and can't use your keys any more" : "") + ". Its files stay as they are.", "Remove", async () => loadProjects(await api("POST", "projects/" + p.id + "/remove")))));
+      if (on) li.classList.add("live");
+      return li;
+    }));
+    show($("#project-add"), list.length > 0 && now.keys.length > 0);
+    show($("#no-projects"), !list.length); show($("#projects-note"), list.length > 0);
+    $("#no-projects-text").textContent = now.keys.length ? "Choose its folder and the keys it may use. It gets a stand-in, never the real key." : "First save an API key under Saved.";
+    show($("#project-first"), now.keys.length > 0);
+  }
+  const keysPicked = () => projects.keys.filter(k => $$("#project-keys input:checked").some(i => i.value === k.name));
+  function drawEnv() {
+    const ks = keysPicked();
+    $("#project-env").textContent = ks.length ? "Your code finds the key in " + ks.map(k => k.env_key + ", and the address to use in " + k.env_base).join("; ") + "." : "";
+  }
+  function openProject() {
+    projectForm.reset();
+    $(".form-error", projectForm).textContent = "";
+    $("#project-keys").replaceChildren(...projects.keys.map(k => el("label", {}, el("input", { type: "checkbox", value: k.name }), k.name)));
+    if (projects.keys.length === 1) $("#project-keys input").checked = true;
+    show($("#project-pick"), projects.can_pick);
+    drawEnv();
+    projectDlg.showModal();
+  }
+  $("#project-keys").addEventListener("change", drawEnv);
+  $("#project-add").addEventListener("click", openProject);
+  $("#project-first").addEventListener("click", openProject);
+  $("#project-pick").addEventListener("click", async e => {
+    e.target.disabled = true;
+    try { const r = await api("POST", "projects/pick", {}); if (r.folder) projectForm.elements.folder.value = r.folder; }
+    catch (x) { $(".form-error", projectForm).textContent = x.message; }
+    finally { e.target.disabled = false; }
+  });
+  onSubmit(projectForm, async v => {
+    const now = await api("POST", "projects", { folder: v.folder.trim().replace(/^"(.*)"$/, "$1"), command: v.command, keys: keysPicked().map(k => k.name) });
+    projectDlg.close();
+    await loadProjects(now);
+  });
+
   $("#copy-btn").addEventListener("click", () => attempt(async () => { await navigator.clipboard.writeText($("#connect-code").textContent); toast("Copied."); }));
 
   const windowIs = new Set($("meta[name='1key-window']").content.split(" "));
@@ -596,13 +694,16 @@
     windowIs.has("only-signed") ? "Only runs code signed by Microsoft." : "Other programs could load code into it; with Microsoft Edge installed, 1Key prevents that."].join(" ");
   const because = d => d.program + (d.reason ? " \u00b7 It said: \u201c" + d.reason + "\u201d" : "");
   const story = {
-    init: d => ["1Key was set up"], key_added: d => [d.key + " was saved", d.host], key_rotated: d => [d.key + " was changed"], key_revoked: d => [d.key + " was erased"], key_removed: d => [d.key + " was removed from the list"],
-    agent_allowed: d => ["You allowed " + d.agent + " to use " + d.key, because(d)], agent_denied: d => ["You did not allow " + d.agent + " to use " + d.key, because(d)],
-    signed_in: d => [d.agent + " signed in with " + d.key, d.host + (d.result === "ok" ? "" : " \u00b7 " + d.result)], page_action: d => [d.agent + " used the " + d.key + " page", d.action],
-    proxy_call: d => [d.key + " was used by " + String(d.project || "a program").replace(/^(agent|run):/, ""), (d.outcome === "allowed" ? "Answer " + d.status : "Stopped: " + (d.reason === "upstream_unreachable" ? "the website could not be reached" : String(d.reason).replace(/_/g, " ")))],
+    init: d => ["1Key was set up"], key_added: d => [d.key + " was saved", d.host], key_rotated: d => [d.key + " was changed"], key_method: d => [d.key + " is now sent in another way"], key_revoked: d => [d.key + " was erased"], key_removed: d => [d.key + " was removed from the list"],
+    agent_allowed: d => ["You allowed " + d.agent + " to use " + d.key + (d.session ? ", and everything it was shown, for its session" : ""), because(d)], agent_denied: d => ["You did not allow " + d.agent + " to use " + d.key, because(d)],
+    project_allowed: d => ["You allowed " + d.project.split(/[\\/]/).pop() + " to start with " + d.key, d.command + " \u00b7 started by " + programName(d.program)], project_denied: d => ["You did not allow " + d.project.split(/[\\/]/).pop() + " to start with " + d.key, d.command + " \u00b7 started by " + programName(d.program)],
+    project_in_session: d => [d.agent + " may start " + d.project.split(/[\\/]/).pop() + " with " + d.key, d.command + " \u00b7 you allowed it everything for its session"],
+    address_allowed: d => ["You allowed " + d.key + " to be used at another address", d.to], address_denied: d => ["You did not allow " + d.key + " to be used at another address", d.to],
+    signed_in: d => [d.agent + " signed in with " + d.key, d.host + (d.at ? " at " + d.at : "") + (d.result === "ok" ? "" : " \u00b7 " + d.result)], page_action: d => [d.agent + " used the " + d.key + " page", d.action],
+    proxy_call: d => d.reason === "wrong_process" ? ["Another program tried to use a project's key", "Stopped: 1Key did not start it"] : [d.key + " was used by " + String(d.project || "a program").replace(/^(agent|run):/, ""), (d.outcome === "allowed" ? "Answer " + d.status : "Stopped: " + (d.reason === "upstream_unreachable" ? "the website could not be reached" : String(d.reason).replace(/_/g, " ")))],
     placeholder_issued: d => ["Access to " + d.key + " was given to a project", d.project], placeholder_revoked: d => ["A project's access was ended"], run_started: d => [d.label + " was started with " + d.keys], run_ended: d => ["Access of a started program ended", d.reason],
     codes_made: d => ["Backup codes were made"], code_used: d => ["1Key was opened with a backup code"], client_on: d => ["1Key was added to an agent's settings", d.client], client_off: d => ["1Key was taken out of an agent's settings", d.client],
-    backup_made: d => ["A backup was made", d.file], restored: d => ["1Key was restored from a backup", "made " + when(d.made)], passphrase_changed: d => ["The passphrase was changed"], auto_locked: d => ["1Key locked itself", "not used for " + d.minutes + " minutes"],
+    backup_made: d => ["A backup was made", d.file], restored: d => ["1Key was restored from a backup", "made " + when(d.made)], passphrase_changed: d => ["The passphrase was changed"], tables_upgraded: d => ["What an early 1Key saved was brought up to date"], auto_locked: d => ["1Key locked itself", "not used for " + d.minutes + " minutes"],
     passphrase_failed: d => ["Wrong passphrase entered", d.failures + (d.failures === 1 ? " time" : " times")],
   };
   async function loadActivity() {
@@ -615,8 +716,10 @@
       const d = e.details || {};
       // A request has its website from the moment something may have been sent.
       if (e.event !== "signed_in" && !(e.event === "proxy_call" && (d.host || d.outcome === "allowed"))) continue;
-      const to = d.host || hosts.get(d.key) || d.key, was = sent.get(to);
-      sent.set(to, { n: (was ? was.n : 0) + 1, at: was ? was.at : e.timestamp });
+      for (const to of [d.host || hosts.get(d.key) || d.key, ...(d.at ? [d.at] : [])]) {
+        const was = sent.get(to);
+        sent.set(to, { n: (was ? was.n : 0) + 1, at: was ? was.at : e.timestamp });
+      }
     }
     $("#sent").replaceChildren(...[...sent].map(([to, s]) => el("li", {}, el("span", {}, to), el("small", {}, s.n + (s.n === 1 ? " time" : " times") + ", last " + when(s.at)))));
     if (!sent.size) $("#sent").append(el("li", {}, all.length < 300 ? "So far: nothing." : "Lately: nothing."));
@@ -680,7 +783,7 @@
   }));
   $("#verify-btn").addEventListener("click", () => attempt(async () => { const r = await api("POST", "audit/verify"); toast("The log is intact: " + r.rows_verified + " entries checked."); }));
 
-  const loaders = { saved: loadItems, agents: async () => { drawn = ""; drawAgents(); if (!$("#connect-code").textContent) { $("#connect-how").textContent = "Any agent that supports local MCP servers works. Its settings need this command:"; $("#connect-code").textContent = '"' + state.exe + '" mcp'; } await loadClients(); await loadOther(); }, activity: loadActivity, settings: loadSettings };
+  const loaders = { saved: loadItems, projects: async () => { drawnProjects = ""; await loadProjects(); }, agents: async () => { drawn = ""; drawAgents(); if (!$("#connect-code").textContent) { $("#connect-how").textContent = "Any agent that supports local MCP servers works. Its settings need this command:"; $("#connect-code").textContent = '"' + state.exe + '" mcp'; } await loadClients(); await loadOther(); }, activity: loadActivity, settings: loadSettings };
   const order = $$("nav button").map(b => b.dataset.page);
   function go(p, way) {
     if (p !== page && !$("#toast").classList.contains("err")) show($("#toast"), false); // it was about the page before

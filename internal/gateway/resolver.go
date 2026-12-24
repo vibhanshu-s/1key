@@ -22,6 +22,7 @@ const (
 	AuthBearer        = "bearer"         // Authorization: Bearer <key>
 	AuthXAPIKey       = "x-api-key"      // x-api-key: <key> (Anthropic)
 	AuthXGoogAPIKey   = "x-goog-api-key" // x-goog-api-key: <key> (Gemini)
+	AuthPlain         = "authorization"  // Authorization: <key>; with ":<Word>" after it, Authorization: <Word> <key>
 	PlaceholderPrefix = "1k_"
 )
 
@@ -106,8 +107,8 @@ type Resolver interface {
 
 // AuthSlot is where a key goes (outbound) or a placeholder came from (inbound).
 type AuthSlot struct {
-	Kind string // "bearer" | "basic" | "header" | "query"
-	Name string // canonical header name or query parameter name
+	Kind string // "bearer" | "basic" | "authorization" | "header" | "query"
+	Name string // the word, the canonical header name or the query parameter name
 }
 
 func (a AuthSlot) String() string {
@@ -140,9 +141,33 @@ func isToken(s string) bool {
 	return true
 }
 
+// keyHeaders are headers without "X-" that well-known APIs take a key in. A
+// list, because other names (User-Agent, Via, ...) mean something to proxies.
+var keyHeaders = map[string]bool{"Api-Key": true, "Apikey": true, "Api-Token": true, "Xi-Api-Key": true, "Private-Token": true, "Ocp-Apim-Subscription-Key": true}
+
+// schemeWord reports whether w can stand before a key in Authorization: a
+// plain word, and none that means more than "here is the key".
+func schemeWord(w string) bool {
+	if w == "" || len(w) > 30 {
+		return false
+	}
+	for i := 0; i < len(w); i++ {
+		if c := w[i]; !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && (c == '-' || c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	switch l := strings.ToLower(w); l {
+	case "bearer", "basic", "digest", "negotiate", "ntlm", "hoba", "mutual", "dpop":
+		return false
+	default:
+		return !strings.HasPrefix(l, "aws4") && !strings.HasPrefix(l, "scram")
+	}
+}
+
 // ParseAuthStyle validates an auth style and returns the slot the real key
 // is placed in. Accepted: bearer, basic, x-api-key, x-goog-api-key,
-// header:<Name> (any safe token header) and query:<name>.
+// authorization, authorization:<Word>, header:<Name> (any safe token header)
+// and query:<name>.
 func ParseAuthStyle(style string) (AuthSlot, error) {
 	switch style {
 	case AuthBearer:
@@ -153,19 +178,29 @@ func ParseAuthStyle(style string) (AuthSlot, error) {
 		return AuthSlot{Kind: "header", Name: "X-Api-Key"}, nil
 	case AuthXGoogAPIKey:
 		return AuthSlot{Kind: "header", Name: "X-Goog-Api-Key"}, nil
+	case AuthPlain:
+		return AuthSlot{Kind: "authorization"}, nil
 	}
 	kind, name, ok := strings.Cut(style, ":")
 	if !ok || !isToken(name) {
 		return AuthSlot{}, errBadAuthStyle
 	}
 	switch kind {
+	case AuthPlain:
+		if !schemeWord(name) {
+			return AuthSlot{}, errBadAuthStyle
+		}
+		return AuthSlot{Kind: "authorization", Name: name}, nil
 	case "header":
-		// Allowlist: custom keys may only use an X-* header that
-		// does not influence routing, method or forwarding. Everything else
+		// Allowlist: custom keys may only use one of keyHeaders, or an X-*
+		// header that does not influence routing, method or forwarding. Everything else
 		// (User-Agent, Via, Expect, Range, Content-*, If-*, Accept*, ...)
 		// is refused, because proxies log or act on those headers.
 		ck := http.CanonicalHeaderKey(name)
 		lc := strings.ToLower(ck)
+		if keyHeaders[ck] {
+			return AuthSlot{Kind: "header", Name: ck}, nil
+		}
 		if !strings.HasPrefix(lc, "x-") || len(lc) < 3 || forbiddenAuthHeaders[ck] ||
 			strings.HasPrefix(lc, "x-forwarded") || strings.HasPrefix(lc, "x-original") || strings.HasPrefix(lc, "x-rewrite") ||
 			strings.Contains(lc, "override") || lc == "x-host" || lc == "x-real-ip" || lc == "x-http-method" || lc == "x-method" ||

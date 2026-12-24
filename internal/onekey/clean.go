@@ -34,9 +34,11 @@ func newLoginCleaner(l loginSecret) loginCleaner {
 		}
 	}
 	add(l.Password)
-	add(l.Username)
-	if at := strings.LastIndexByte(l.Username, '@'); at > 0 {
-		add(l.Username[:at])
+	for _, name := range []string{l.Username, l.Email} {
+		add(name)
+		if at := strings.LastIndexByte(name, '@'); at > 0 {
+			add(name[:at])
+		}
 	}
 	var c loginCleaner
 	if u, err := url.Parse(l.URL); err == nil {

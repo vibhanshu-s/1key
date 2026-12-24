@@ -356,7 +356,7 @@ func TestRealUseIsNotCutOff(t *testing.T) {
 	}
 	defer closeBrowser(t, b)
 	s.svc.SetAgentHooks(nil, b.NewPage)
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "Some.Owner@example.test", "FAKE-password"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "Some.Owner@example.test", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	check("sign-in", func() {

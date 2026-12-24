@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.1.5 (Windows, 2026-12-24)
+
+- New page **Projects**, for apps you build that need an API key. Choose the folder, the command and the keys, and press **Start**: 1Key shows exactly what will run, and asks for your passphrase. The app gets a stand-in for the key that works only in the program 1Key started and in what that starts, and only until it ends. Until 1Key locks, the same start needs no new question.
+- Agents can start your project the same way, with `1key exec --ask --key <name> -- <command>`: 1Key asks you in its window, so the agent needs neither your passphrase nor the key. 1Key tells connected agents how, and which environment variables hold the key and the address.
+- **Allow for this session.** Tick **Everything else saved here too** when an agent asks, and it can work on without another question until it closes, 1Key locks, you press Disconnect, or 12 hours have passed. The window lists what that covers before you type your passphrase. It includes starting your projects with those API keys. A login at a new address is still asked.
+- API keys that come with a username: 1Key asks for it right below the key, with the website's own name for it (Twilio: "Account SID"). Before, the box was hidden under "How the key is sent". A new key keeps the username, or takes a new one.
+- A username entered for a key that itself contains `:` was dropped without a word, and the key did not work. Now it is always sent. If such a key does not work, replace it once under **Change**.
+- Keys can be sent in more ways: alone or behind another word in `Authorization` (Linear, Discord's `Bot`, Deepgram's `Token`), and in headers such as `xi-api-key`, `api-key` and `PRIVATE-TOKEN` (ElevenLabs, Azure OpenAI, GitLab). 1Key did not accept these before. It now fills in address and method for about 40 more APIs.
+- **Change** can correct how a key is sent and which username goes with it, without the key itself. Many websites show a key only once.
+- If a provider does not accept a key, the agent is told what you can correct in 1Key, and not to ask you for the key.
+- Agents have a new tool, `project_command`, for starting your project with a saved key, and are told that 2FA codes are yours to enter.
+- Saving a website login failed every time with "1Key hit an internal error" in a 1Key first set up in the early hours of 2026-12-18. The same went for keys sent as username and key, in a header of their own or in the address. Unlocking 1Key now brings what is saved there up to date; nothing has to be entered again. Backups made by such a 1Key are covered too.
+- `www.example.com` and `example.com` count as the same website when signing in. Before, 1Key refused if the website sent it from one to the other. 
+- Many websites sign you in at another address: Trello at `id.atlassian.com`, Wikipedia at `auth.wikimedia.org`. 1Key used to stop there. Now it shows you that address and asks, with your passphrase, whether to use the login there too. The answer is saved with the login, so it asks once. Without your yes nothing is typed there.
+- 1Key finds the sign-in form on many more kinds of page: buttons that stay grey until something is typed, that sit outside the form, have no words or say "Log in / Sign up"; pages in other languages; a form for new accounts next to the sign-in; forms in a frame of the same website; forms behind "Sign in", "Continue with email", "I already have an account" or "Sign in with password instead". It never presses anything that leads to another website.
+- Eleven more kinds of sign-in page work: with text already in the page's search box or a country code filled in; with a link, a plain box or a button in its own words instead of a "Sign in" button; with a passkey, a phone number or a choice of methods first; and with the sign-in behind a menu or "My account".
+- Some pages hold a second, invisible password box. 1Key could fill in that one and leave out the email address. It now uses only what a person can see.
+- The username box also takes a phone number, for websites that ask for one.
+- When 1Key cannot finish, it says why instead of "no sign-in form": the website checks for a person, sent a code or link instead of asking for the password, wants a phone number or another box filled in, or shows a form that belongs to another website.
+- The saved link can now be a page that shows its sign-in form only after "Sign in" is pressed, such as a home page.
+- 1Key waits until a sign-in form has loaded what it needs, and until the website has really sent it. Before, it could press the button before a check such as reCAPTCHA was there, or give up while the check was still running, and then blamed the website for it.
+- A login can hold an email address and a username, and one of them is enough. With both, 1Key gives the website the one it asks for, also when it asks for one after the other. If a website insists on an email address and only a username is saved, 1Key says so. Logins already saved keep working; what is missing can be added under **Change**, where everything left empty stays as it is.
+
 ## v0.1.4 (Windows, 2026-12-23)
 
 - Choosing a passphrase that guessing programs try first (`Passw0rd`, `qwerty123`, a date) is refused. An existing one still opens 1Key; change it in Settings.

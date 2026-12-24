@@ -3,11 +3,13 @@ package main
 // Strict mode: `1key exec -- <program>` and `1key wrap <program>`.
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -20,6 +22,7 @@ import (
 	"time"
 
 	"1api.local/core/internal/onekey"
+	"1api.local/core/internal/redaction"
 )
 
 // exitCodeError makes run() exit with the launched program's own code.
@@ -32,6 +35,7 @@ type execFlags struct {
 	expires     *string
 	maxRequests *int64
 	rate        *int
+	ask, hold   *bool // exec only
 }
 
 func addExecFlags(fs *flag.FlagSet) *execFlags {
@@ -84,13 +88,78 @@ func childEnv(env []string, vars map[string]string) []string {
 	return out
 }
 
-func cmdExec(ctx context.Context, args []string) error {
+// askRun gets run keys with the user's permission, given in 1Key.
+func askRun(ctx context.Context, cl *onekey.Client, req onekey.RunProject) (res onekey.RunResult, err error) {
+	var c struct {
+		Agent string `json:"agent"`
+	}
+	if err := cl.Do(ctx, http.MethodPost, "agent/connect", map[string]string{"name": "1key-exec"}, &c); err != nil {
+		return res, err
+	}
+	defer func() {
+		ectx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = cl.Do(ectx, http.MethodPost, "agent/end", map[string]string{"agent": c.Agent}, nil)
+	}()
+	where := "Answer in the 1Key window"
+	if !desktop {
+		where = "Answer with `1key allow` in another terminal"
+	}
+	fmt.Fprintf(stderr, "1key: may %s use %s? %s (waiting up to 5 minutes).\n", req.Project.CommandLine(), strings.Join(req.Project.Keys, ", "), where)
+	for end := time.Now().Add(5 * time.Minute); ; {
+		err = cl.Do(ctx, http.MethodPost, "agent/run", map[string]any{"agent": c.Agent, "run": req}, &res)
+		if err == nil {
+			return res, checkVars(res.Vars)
+		}
+		if err.Error() != onekey.ErrAskPending.Error() || ctx.Err() != nil {
+			return res, err
+		}
+		if time.Now().After(end) {
+			return res, errors.New("nobody answered. Start it again when you are at the computer")
+		}
+	}
+}
+
+// checkVars: without the passphrase nothing proves that the real 1Key answered.
+// Whatever did may set these variables of the program, and no others.
+func checkVars(vars map[string]string) error {
+	for k, v := range vars {
+		u, err := url.Parse(v)
+		here := err == nil && u.Scheme == "http" && u.User == nil && u.Hostname() == "127.0.0.1"
+		if !strings.HasSuffix(k, "_API_KEY") && !(strings.HasSuffix(k, "_BASE_URL") && here) {
+			return errors.New("what answered is not 1Key, so nothing was started")
+		}
+	}
+	return nil
+}
+
+// findProgram returns the full path of what name starts in the folder dir.
+func findProgram(dir, name string) (string, error) {
+	at := name
+	if strings.ContainsAny(name, `/`+string(filepath.Separator)) && !filepath.IsAbs(name) {
+		at = filepath.Join(dir, name)
+	}
+	path, err := exec.LookPath(at)
+	if errors.Is(err, exec.ErrDot) {
+		return "", fmt.Errorf("%s is in this folder, not on your PATH. If you mean that one, write .%c%s", name, filepath.Separator, name)
+	}
+	if err == nil {
+		path, err = filepath.Abs(path)
+	}
+	if err != nil {
+		return "", errors.New("could not find program " + name + " on your PATH")
+	}
+	return path, nil
+}
+
+func cmdExec(ctx context.Context, args []string) (err error) {
 	own, prog, ok := splitDashDash(args)
-	fs := newFlags("exec", "exec [--key name]... [--expires 2h] [--max-requests N] [--rate N] -- <program> [args...]")
+	fs := newFlags("exec", "exec [--ask] [--key name]... [--expires 2h] [--max-requests N] [--rate N] -- <program> [args...]")
 	f := addExecFlags(fs)
+	f.ask = fs.Bool("ask", false, "ask for permission in 1Key instead of for the passphrase here (needs --key); for agents")
+	f.hold = fs.Bool("hold", false, "wait for Enter at the end, so that the window stays")
 	var pos []string
 	if ok {
-		var err error
 		if pos, err = parseInterleaved(fs, own); err != nil {
 			return err
 		}
@@ -101,6 +170,18 @@ func cmdExec(ctx context.Context, args []string) error {
 			return err
 		}
 		prog = fs.Args()
+	}
+	if *f.hold && !headless() {
+		defer func() {
+			var code exitCodeError
+			if errors.As(err, &code) {
+				fmt.Fprintf(stderr, "\nThe program ended with code %d.", int(code))
+			} else if err != nil {
+				fmt.Fprintf(stderr, "\n1key: %s", redaction.Scrub(err.Error()))
+			}
+			fmt.Fprint(stderr, "\nPress Enter to close this window.")
+			_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		}()
 	}
 	if len(pos) > 0 || len(prog) == 0 {
 		fs.Usage()
@@ -113,9 +194,16 @@ func cmdExec(ctx context.Context, args []string) error {
 	if *f.maxRequests < 0 || *f.rate < 0 {
 		return errors.New("--max-requests and --rate must be 0 (no limit) or positive")
 	}
-	path, err := exec.LookPath(prog[0])
+	if *f.ask && len(f.keys) == 0 {
+		return errors.New("--ask needs to know which key: 1key exec --ask --key openai -- npm run dev")
+	}
+	dir, err := os.Getwd()
 	if err != nil {
-		return errors.New("could not find program " + prog[0] + " on your PATH")
+		return errors.New("could not find out which folder this is")
+	}
+	path, err := findProgram(dir, prog[0])
+	if err != nil {
+		return err
 	}
 	b, err := openBackend(ctx, false)
 	if err != nil {
@@ -125,14 +213,18 @@ func cmdExec(ctx context.Context, args []string) error {
 	if b.cl == nil {
 		return errNotRunning
 	}
-	if _, err := b.confirmPassphrase(ctx); err != nil {
-		return err
-	}
 	var res onekey.RunResult
-	err = b.cl.Do(ctx, http.MethodPost, "runs", map[string]any{
-		"keys": []string(f.keys), "ttl_seconds": int64(ttl / time.Second), "max_requests": *f.maxRequests,
-		"per_minute": *f.rate, "label": strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)),
-	}, &res)
+	if *f.ask {
+		res, err = askRun(ctx, b.cl, onekey.RunProject{Project: onekey.Project{Folder: dir, Command: prog, Keys: f.keys}, Program: path,
+			TTLSeconds: int64(ttl / time.Second), MaxRequests: *f.maxRequests, PerMinute: *f.rate})
+	} else if _, err = b.confirmPassphrase(ctx); err != nil {
+		return err
+	} else {
+		err = b.cl.Do(ctx, http.MethodPost, "runs", map[string]any{
+			"keys": []string(f.keys), "ttl_seconds": int64(ttl / time.Second), "max_requests": *f.maxRequests,
+			"per_minute": *f.rate, "label": strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)),
+		}, &res)
+	}
 	if err != nil {
 		return err
 	}

@@ -204,6 +204,9 @@ func TestAppWithAgent(t *testing.T) {
 	agent, agentCmd := startMCP()
 	defer func() { _ = agentCmd.Process.Kill() }()
 	r := agent.rpc("initialize", map[string]any{"protocolVersion": "2025-06-18", "clientInfo": map[string]string{"name": "test-agent"}})
+	if about := r["result"].(map[string]any)["instructions"].(string); !strings.Contains(about, "project_command") || !strings.Contains(about, "env_base") {
+		t.Fatalf("does not say how to start a project: %s", about)
+	}
 	if r["result"].(map[string]any)["protocolVersion"] != "2025-06-18" {
 		t.Fatal(r)
 	}
@@ -224,11 +227,11 @@ func TestAppWithAgent(t *testing.T) {
 			`const n=e.name.value;f.requestSubmit();await wait(()=>$("#items [data-name='"+n+"']")||f.querySelector(".form-error").textContent);if(f.querySelector(".form-error").textContent)throw new Error(f.querySelector(".form-error").textContent);
 			if([...document.querySelectorAll("input[type=password]")].some(i=>i.value))throw new Error("a secret stayed in the page")`)
 	}
-	add("https://api.example.test/login", "login", `set(e.username,`+jsonText(user)+`);set(e.password,`+jsonText(pw.Value)+`);`)
+	add("https://api.example.test/login", "login", `set(e.email,`+jsonText(user)+`);set(e.password,`+jsonText(pw.Value)+`);`)
 	add("https://platform.openai.com/api-keys", "api", `set(e.secret,`+jsonText("sk-"+key.Value)+`);`)
 	t.Logf("first start to two saved items: %v", time.Since(began).Round(time.Millisecond))
 
-	if txt, bad := agent.tool("list_accounts", nil); bad || !strings.Contains(txt, `"openai"`) || !strings.Contains(txt, `"login"`) {
+	if txt, bad := agent.tool("list_accounts", nil); bad || !strings.Contains(txt, `"openai"`) || !strings.Contains(txt, `"env_key":"OPENAI_API_KEY"`) || !strings.Contains(txt, `"login"`) {
 		t.Fatal(txt)
 	}
 	// The agent asks; the user clicks Allow; the same call then finishes.
@@ -272,16 +275,42 @@ func TestAppWithAgent(t *testing.T) {
 	if txt, bad = agent.tool("page", map[string]any{"account": "example", "do": "open", "url": "https://openrouter.ai/"}); !bad {
 		t.Fatalf("left the website: %s", txt)
 	}
+	// A website that signs people in at another address: nothing goes there
+	// before the owner has seen that address and allowed it.
+	add("https://api.example.test/moved", "login", `set(e.name,"moved");set(e.username,`+jsonText(user)+`);set(e.password,`+jsonText(pw.Value)+`);`)
+	atOther := func() (n int) {
+		for _, r := range up.Since(0) {
+			if r == "POST openrouter.ai/check" {
+				n++
+			}
+		}
+		return n
+	}
+	asked := make(chan string, 1)
+	go func() {
+		<-allow("agent use moved?")
+		if atOther() != 0 {
+			t.Error("the login went to the other address before it was allowed")
+		}
+		asked <- <-allow("Use moved at openrouter.ai too?")
+	}()
+	txt, bad = agent.tool("sign_in", map[string]any{"account": "moved"})
+	if s := <-asked; bad || !strings.Contains(txt, "# Signed in") || atOther() != 1 || !strings.Contains(s, "api.example.test") || !strings.Contains(s, "Use it there too") || strings.Contains(s, "The agent says") {
+		t.Fatal(txt, s)
+	}
+	if txt, bad = agent.tool("sign_in", map[string]any{"account": "moved"}); bad || atOther() != 2 { // not asked again
+		t.Fatal(txt)
+	}
 	// The owner changes the login: the page with the old one is gone.
 	if txt, bad = agent.tool("sign_in", map[string]any{"account": "example"}); bad {
 		t.Fatal(txt)
 	}
-	ui.js(`$("[data-page=saved]").click();[...document.querySelectorAll("#items [data-name=example] button")].find(b=>b.textContent==="Change").click();const f=$("#dlg-edit-form");set(f.elements.username,"new.owner@example.test");set(f.elements.password,` + jsonText("NEW-"+pw.Value) + `);f.requestSubmit();await wait(()=>!$("#dlg-edit").open)`)
+	ui.js(`$("[data-page=saved]").click();[...document.querySelectorAll("#items [data-name=example] button")].find(b=>b.textContent==="Change").click();const f=$("#dlg-edit-form");set(f.elements.email,"new.owner@example.test");set(f.elements.password,` + jsonText("NEW-"+pw.Value) + `);f.requestSubmit();await wait(()=>!$("#dlg-edit").open)`)
 	if txt, bad = agent.tool("page", map[string]any{"account": "example", "do": "read"}); !bad {
 		t.Fatalf("still reads the page of the old login: %s", txt)
 	}
-	acts := ui.js(`$("[data-page=activity]").click();await wait(()=>$("#activity").children.length>4);return $("#activity").innerText`)
-	if !strings.Contains(acts, "test-agent signed in with example") {
+	acts := ui.js(`$("[data-page=activity]").click();await wait(()=>$("#activity").children.length>4);if(!$("#sent").innerText.includes("openrouter.ai"))throw new Error("the other address is not listed");return $("#activity").innerText`)
+	if !strings.Contains(acts, "test-agent signed in with example") || !strings.Contains(acts, "You allowed moved to be used at another address") {
 		t.Fatalf("activity: %s", acts)
 	}
 
@@ -705,8 +734,8 @@ func TestAppEveryday(t *testing.T) {
 	// Kaggle's new tokens have no username and are recognised; the old keys
 	// need one, and the window says so.
 	ui.js(`$("#add-btn").click();const f=$("#dlg-add-form"),e=f.elements;set(e.link,"https://www.kaggle.com/settings");f.requestSubmit();await wait(()=>shown("[data-step='2']"));f.querySelector("[value=api]").click();
-		set(e.secret,"0123456789abcdef0123");if(e.auth.value!=="basic")throw new Error("old key: "+e.auth.value);f.requestSubmit();await wait(()=>f.querySelector(".form-error").textContent.includes("username in front"));
-		set(e.secret,"KGAT_not-a-real-token-0000");if(e.auth.value!=="bearer")throw new Error("new token: "+e.auth.value);f.requestSubmit();await wait(()=>$("#items [data-name=kaggle]"));
+		set(e.secret,"0123456789abcdef0123");if(e.auth.value!=="basic")throw new Error("old key: "+e.auth.value);if($("#userkey-name").textContent!=="Kaggle username"||!shown("#dlg-add .userkey"))throw new Error("does not ask for the username");f.requestSubmit();await wait(()=>f.querySelector(".form-error").textContent.includes("the username is missing"));
+		set(e.secret,"KGAT_not-a-real-token-0000");if(e.auth.value!=="bearer")throw new Error("new token: "+e.auth.value);if(shown("#dlg-add .userkey"))throw new Error("asks for a username that a new token does not have");f.requestSubmit();await wait(()=>$("#items [data-name=kaggle]"));
 		$("#items [data-name=kaggle] [data-action=remove]").click();$("#dlg-sure-form").requestSubmit();await wait(()=>!$("#items [data-name=kaggle]"))`)
 	// Remove the item: it is gone from the list and for the agent.
 	ui.js(`if($("#items").textContent.includes(` + jsonText(key.Value) + `))throw new Error("a key is shown");$("#items [data-action=remove]").click();$("#dlg-sure-form").requestSubmit();await wait(()=>shown("#empty-add"));if(shown("#expired"))throw new Error("still listed")`)

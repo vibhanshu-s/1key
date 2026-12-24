@@ -11,7 +11,7 @@ use; `1key exec` returns the exit code of the program it started.
 |---|---|
 | App | `1key` (opens the window), `mcp` |
 | Start | `init`, `run`, `add`, `use` |
-| One program only | `exec -- <program>`, `wrap` |
+| One program only | `exec -- <program>` (`--ask --key <name>`: asks in the window), `wrap` |
 | Everyday | `list`, `rotate`, `revoke`, `remove`, `lock`, `unlock`, `status`, `audit`, `dashboard`, `doctor`, `port`, `version` |
 | Linux builds only | `allow`, `deny` |
 
@@ -21,9 +21,10 @@ Start `1key mcp`. One JSON-RPC message per line.
 
 | Tool | Input | Output |
 |---|---|---|
-| `list_accounts` | | Names, websites, kind (`api`, `login`) |
-| `api_request` | `account`, `url`, `reason`; optional `method`, `query`, `headers`, `json` or `body` | `status`, `headers`, `body`; `base64` for binary; `truncated` if longer than 1 MB **or broken off by the provider** |
+| `list_accounts` | | Names, websites, kind (`api`, `login`); for API keys the environment variables a project gets (`env_key`, `env_base`) |
+| `api_request` | `account`, `url`, `reason`; optional `method`, `query`, `headers`, `json` or `body` | `status`, `headers`, `body`; `base64` for binary; `truncated` if longer than 1 MB **or broken off by the provider**; `note` from 1Key if the provider refused the key (401) |
 | `sign_in` | `account`, `reason` | The page after signing in, or what the user must finish by hand |
+| `project_command` | `accounts`, `folder`, `command`, `reason` | The command that starts the project (`1key exec --ask ...`), once the user has allowed it. Starts nothing and returns no key |
 | `page` | `account`, `do` (`read`, `open`, `click`, `type`); `ref`, `text`, `enter`, `url`, `from` | The page |
 
 `"json": null` means "no body". Headers that 1Key sets itself (`Authorization`,
@@ -57,7 +58,8 @@ Internal, between the parts of the same version of 1Key; not stable. Who may cal
 
 | Caller | Proves itself by | May |
 |---|---|---|
-| `1key mcp` | Control token and its process | `agent/connect`, `items`, `request`, `signin`, `page`, `end` |
+| `1key mcp` | Control token and its process | `agent/connect`, `items`, `request`, `signin`, `page`, `project`, `end` |
+| `1key exec --ask` | The same, and it must be 1Key's own program file | `agent/run`, once the user has allowed the project |
 | Commands | Control token | Read status and names, lock, expire, ask |
 | Commands with the passphrase | Sealed channel (SECURITY, 1K-25) | Also add, replace, remove, import |
 | Dashboard | Session cookie, CSRF header, sealed with a key per page | The same |

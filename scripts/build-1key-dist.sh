@@ -7,31 +7,32 @@
 # test hooks.
 set -eu
 
-VERSION="v0.1.4"
+VERSION="v0.1.5"
 TARGETS="windows/amd64"
+OUT=${1:-dist} # the folder to make; what is in it is deleted
 
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly
 
-rm -rf dist dist.verify
-mkdir -p dist dist.verify
+rm -rf "$OUT" "$OUT.verify"
+mkdir -p "$OUT" "$OUT.verify"
 for t in $TARGETS; do
     os=${t%/*}; arch=${t#*/}
     name="1key-${VERSION}-${os}-${arch}"
     [ "$os" = windows ] && name="${name}.exe"
-    for out in dist dist.verify; do
+    for out in "$OUT" "$OUT.verify"; do
         GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$out/$name" ./cmd/1key
     done
-    if ! cmp -s "dist/$name" "dist.verify/$name"; then
+    if ! cmp -s "$OUT/$name" "$OUT.verify/$name"; then
         echo "FAILED: $name is not reproducible (two builds differ)" >&2
         exit 1
     fi
     echo "built $name (reproducible)"
 done
-rm -rf dist.verify
+rm -rf "$OUT.verify"
 
-cd dist
+cd "$OUT"
 if command -v sha256sum >/dev/null 2>&1; then
     sha256sum 1key-* > SHA256SUMS
 else
@@ -42,7 +43,7 @@ fi
     echo "# Generated $(date -u +%Y-%m-%dT%H:%M:%SZ); toolchain: $(go env GOVERSION)"
     for f in 1key-*; do echo; go version -m "$f"; done
 } > SBOM.txt
-cd ..
-cp LICENSE THIRD_PARTY_LICENSES.txt dist/
-echo "dist/ ready:"
-cat dist/SHA256SUMS
+cd "$repo_root"
+cp LICENSE THIRD_PARTY_LICENSES.txt "$OUT/"
+echo "$OUT/ ready:"
+cat "$OUT/SHA256SUMS"

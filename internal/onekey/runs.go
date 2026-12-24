@@ -108,6 +108,8 @@ func (osBinder) Alive(root procpeer.Proc) bool { return procpeer.Alive(root) }
 
 type runKey struct {
 	id, keyName, label string
+	project            string        // Project.ID, if it was started as one
+	session            string        // the agent whose session allowed it, and ends it
 	cancel             chan struct{} // shared by the run's keys; closed when the run ends
 	root               procpeer.Proc
 	created, expires   time.Time
@@ -124,6 +126,8 @@ type RunRequest struct {
 	MaxRequests int64         // 0: no budget
 	PerMinute   int           // 0: no rate limit
 	Label       string        // program name, for status and audit
+	Project     string        // Project.ID, or empty
+	Session     string        // id of the agent whose session allowed it, or empty
 }
 
 // RunResult is returned once to the `1key exec` process. Vars hold run keys
@@ -139,6 +143,7 @@ type RunResult struct {
 type RunStatus struct {
 	RunID       string `json:"run_id"`
 	Label       string `json:"label"`
+	Project     string `json:"project,omitempty"`
 	Key         string `json:"key"`
 	PID         int    `json:"pid"`
 	CreatedAt   string `json:"created_at"`
@@ -257,7 +262,7 @@ func (s *Service) StartRun(ctx context.Context, caller gateway.Peer, req RunRequ
 		if err != nil {
 			return RunResult{}, ErrInternal
 		}
-		fresh[tokenDigest(tok)] = &runKey{id: res.RunID, keyName: k.Name, label: label, root: root, created: now, cancel: runCancel,
+		fresh[tokenDigest(tok)] = &runKey{id: res.RunID, keyName: k.Name, label: label, project: req.Project, session: req.Session, root: root, created: now, cancel: runCancel,
 			expires: now.Add(req.TTL), maxRequests: req.MaxRequests, perMinute: req.PerMinute}
 		spec := SpecForKey(k)
 		res.Vars[spec.EnvKey] = tok
@@ -455,7 +460,7 @@ func (s *Service) ListRuns() []RunStatus {
 		if !now.Before(rk.expires) {
 			continue
 		}
-		out = append(out, RunStatus{RunID: rk.id, Label: rk.label, Key: rk.keyName, PID: rk.root.PID,
+		out = append(out, RunStatus{RunID: rk.id, Label: rk.label, Project: rk.project, Key: rk.keyName, PID: rk.root.PID,
 			CreatedAt: rk.created.UTC().Format(time.RFC3339), ExpiresAt: rk.expires.UTC().Format(time.RFC3339),
 			Used: rk.used, MaxRequests: rk.maxRequests, PerMinute: rk.perMinute})
 	}
@@ -519,6 +524,10 @@ func (s *Service) resolveRun(ctx context.Context, u *unlocked, route string, rk 
 	}
 	if !s.binder.Alive(rk.root) {
 		s.endRunHeld(ctx, u, rk.id, "program_exited")
+		return nil, gateway.ErrRevoked
+	}
+	if rk.session != "" && s.sessionOver(rk.session) {
+		s.endRunHeld(ctx, u, rk.id, "session_ended")
 		return nil, gateway.ErrRevoked
 	}
 	peer, ok := gateway.PeerFrom(ctx)

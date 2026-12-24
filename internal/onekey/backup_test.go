@@ -59,7 +59,7 @@ func TestBackupAndRestore(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestService(t)
 	secret := addTestKey(t, s, "shop")
-	if _, err := s.AddLogin(ctx, "forum", "https://forum.example.com/login", "someone@example.com", "a-forum-password"); err != nil {
+	if _, err := s.AddLogin(ctx, "forum", "https://forum.example.com/login", LoginInput{Username: "someone@example.com", Password: "a-forum-password"}); err != nil {
 		t.Fatal(err)
 	}
 	folder := filepath.Join(t.TempDir(), "My Backups")

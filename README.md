@@ -40,6 +40,14 @@ Then just ask your agent, for example "check my open orders on shop.example".
 The first time it wants to use something, 1Key shows you which agent and which
 website, and asks for your passphrase to allow it. You can allow several items at once.
 
+**Your own app needs an API key?** Save the key, open **Projects**, choose the
+app's folder, the command that starts it and the keys it may use, and press
+**Start**. Your code reads the key and the address of the API from environment
+variables, for example `OPENAI_API_KEY` and `OPENAI_BASE_URL`; what it finds there
+is a stand-in. An agent that builds the app for you can start it the same way.
+1Key always shows you the folder, the command and the keys first. See
+[Projects](#projects).
+
 **Backup codes** open 1Key on this computer if you forget the passphrase. Any one
 of the six works; you then choose a new passphrase and get new codes. Keep them
 away from the computer: whoever has a code and your files can open 1Key.
@@ -51,7 +59,7 @@ can change your passphrase in Settings; older backups keep the old one. Backup
 codes are not in the backup file: it needs the passphrase.
 
 **Nothing is sent anywhere** by 1Key itself: no account, updates or statistics.
-It connects only to websites you saved, when an agent you allowed uses them. The
+It connects only to websites you saved, when an agent or project you allowed uses them. The
 **Activity** page lists each website it connected to. (A website opened for a
 sign-in can load parts from other sites, as in any browser.)
 
@@ -72,12 +80,27 @@ agent --MCP--> 1key mcp --> 1Key app --> website or API
 | `api_request` | Calls an API with a saved key | The answer, with the key removed |
 | `sign_in` | Opens the website in a private window and signs in | The page, with the login removed |
 | `page` | Reads, clicks and types on that page | The page, with the login removed |
+| `project_command` | Says how to start your project with a saved key | A command, no key |
 
 * A key only ever goes to its own API address. A login is only ever typed into
   the sign-in form behind the link you saved: a form with one name and one
-  password, sent to the same website.
+  password, sent to the same website. `www.example.com` and `example.com` count
+  as the same. If the website signs you in at another address (Trello does at
+  `id.atlassian.com`), 1Key shows you that address and asks once whether to use
+  the login there too. If the page has no form, 1Key presses its "Sign in" or
+  "Continue with email".
+* Some websites want your email address, some a username, some a phone number
+  (type that in the username box). Save the one you use, or two: 1Key gives the
+  website the one it asks for.
 * Permission is per agent and per item, and ends when the agent closes or 1Key
   locks. Allowing needs your passphrase, because programs can click buttons.
+* To let an agent work while you are away, tick **Everything else saved here too**
+  when it first asks. It is then not asked about again until that session ends: when
+  the agent closes, 1Key locks, you press **Disconnect**, or after 12 hours. It may
+  then also start your projects with those API keys. Only typing a login at a new
+  address is still asked. Tick it only for a task you would leave alone.
+* Some API keys come with a username or ID (Kaggle, Twilio, Jira). 1Key asks for it
+  below the key. For a website it does not know, the box is optional.
 * Until the computer restarts, 1Key stays unlocked in memory, also while the
   computer sleeps or its window is closed. In Settings you can have it lock
   after some time without use, or when you close the window. An agent still
@@ -86,11 +109,38 @@ agent --MCP--> 1key mcp --> 1Key app --> website or API
   2FA step and tells the agent to have you finish it. You type the one-time code
   yourself in the window 1Key opened; then the agent reads the page again. 1Key
   never stores a 2FA secret and never types a code.
-* If a website asks for a puzzle, or has an unusual sign-in form, finish it
-  yourself in the window 1Key opened. Some websites block automated sign-in;
-  1Key cannot change that.
+* No password manager can sign in everywhere by itself. If a website asks for a
+  puzzle, sends a code or link instead of asking for the password, or has an
+  unusual form, 1Key says so and you finish in the window it opened. Some
+  websites block automated sign-in; 1Key cannot change that.
 * Once saved, nothing can be shown again, not even to you: only changed or
   removed.
+
+## Projects
+
+A project gets a stand-in for the key, and the stand-in works only in the program
+that 1Key started for it, and in what that program starts. For each request 1Key asks
+Windows which program sends it. Copied to another program, the stand-in is refused. It
+ends when the project ends, when you press **Stop access**, or when 1Key locks.
+
+What you allow is one folder, one command, one set of keys, and one program that may
+start it (1Key itself, or a certain agent). Anything else is a new question. An agent
+asks 1Key for the command to start a project (`project_command`), and gets this:
+
+```sh
+1key exec --ask --key openai -- npm run dev
+```
+
+What this does not do:
+
+* Everything the project loads can use the key while it runs, also a package it
+  installs. An agent that may change the project's files decides what the project does.
+* A program that attacks the running project from outside can use its key. 1Key does
+  not make other programs on your computer harmless.
+* It works on this computer only. A published app needs a key of its own, in the
+  settings of its host.
+* The code must use the address 1Key gives it. Most API libraries read a variable or
+  have a setting for it (`base_url`).
 
 ## What it does not protect against
 
@@ -171,8 +221,14 @@ plus any **custom HTTPS host** with any of these key types (`--auth`):
 | `bearer` (default) | `Authorization: Bearer <key>` | most APIs |
 | `basic` | `Authorization: Basic base64(username:key)`; put the username in the **Username for this key** box and the token in the key box (or type `username:key` in one box) | Kaggle (old key), older APIs |
 | `x-api-key` / `x-goog-api-key` | that header | Anthropic- / Google-style APIs |
-| `header:<Name>` | `<Name>: <key>` (unsafe names such as Host or Cookie are refused) | APIs with their own header |
+| `authorization` | `Authorization: <key>` | Linear, ClickUp, AssemblyAI |
+| `authorization:<Word>` | `Authorization: <Word> <key>` | Discord (`Bot`), Deepgram (`Token`) |
+| `header:<Name>` | `<Name>: <key>`; a name that starts with `X-`, or one of `Api-Key`, `Apikey`, `Api-Token`, `Xi-Api-Key`, `Private-Token`, `Ocp-Apim-Subscription-Key` | ElevenLabs, Azure OpenAI, Supabase, Figma |
 | `query:<name>` | `?<name>=<key>` on the URL | APIs that only take a key in the URL (the provider may log URLs, so prefer a header) |
+
+In the window, 1Key fills this in for the APIs of about 75 well-known services. If a key was saved
+with the wrong method, or without its username, correct it under **Change**: the key
+itself is not needed again.
 
 Example: `1key add custom --name kaggle --host www.kaggle.com --auth basic`, then
 paste `your_username:your_key`. `1key use .` writes `ONEKEY_KAGGLE_API_KEY`
@@ -181,14 +237,14 @@ the key's slot (or in `Authorization: Bearer`) to that base URL.
 
 ## Install
 
-Get `1key-v0.1.4-windows-amd64.exe` from the
+Get `1key-v0.1.5-windows-amd64.exe` from the
 [releases page](https://github.com/vibhanshu-s/1key/releases/latest). There is no
 installer. For the terminal, rename it to `1key.exe` and put it on your PATH.
 
 **Check the download.** In PowerShell, in the folder of the file:
 
 ```powershell
-Get-FileHash .\1key-v0.1.4-windows-amd64.exe -Algorithm SHA256
+Get-FileHash .\1key-v0.1.5-windows-amd64.exe -Algorithm SHA256
 ```
 
 The result must be the value in `SHA256SUMS` on the releases page. This shows
@@ -304,6 +360,7 @@ environment (no file is written):
 ```sh
 1key exec -- opencode              # or: 1key exec --max-requests 500 --rate 60 -- claude
 1key exec -- cmd /c set OPENAI_    # harmless check on Windows: shows the run-only variables
+1key exec --ask --key openai -- npm run dev   # 1Key asks in its window, not here
 1key wrap opencode                 # prints a shell function so plain `opencode` does the above
 ```
 
@@ -323,8 +380,9 @@ environment (no file is written):
 **What strict mode does not stop** (it would need a separate OS account or a
 sandbox for the agent):
 
-* a program running as you that reads 1Key's `run.json` control token and asks
-  1Key for its own run, or uses the control API in other ways;
+* a program running as you that reads 1Key's `run.json` control token and uses the
+  control API: it can lock 1Key, end runs, or make 1Key ask you for permission. A run
+  of its own it gets only if you allow it or it has your passphrase;
 * a program running as you that deliberately attacks the agent: debugging or
   injecting code into it, or (on Windows) starting a process that claims the
   agent as its parent;
@@ -337,7 +395,7 @@ It does not make a malicious program running as you harmless.
 Supported on Windows and Linux; on other systems `1key exec` refuses to
 start (use `1key use`).
 
-## Honest limitations of v0.1.4
+## Honest limitations of v0.1.5
 
 * Single user, single machine: **no teams, no remote/server mode.**
 * Policies are only: a host allow-list per key, virtual keys that always expire,

@@ -23,6 +23,7 @@ type Config struct {
 	LockMinutes    int       `json:"lock_minutes,omitempty"`
 	LastBackup     time.Time `json:"last_backup,omitzero"`
 	LastBackupSize int64     `json:"last_backup_size,omitempty"`
+	Projects       []Project `json:"projects,omitempty"` // only a list: it gives no access
 }
 
 // LockAfter is how long the app may stay open unused; zero means for ever.

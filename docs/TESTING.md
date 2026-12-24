@@ -33,6 +33,12 @@ in a release.
 `cmd/1key`'s tests with the tag also count as the check of the user interface: they
 click through the real page in a real browser.
 
+`TestSessionInTheRealWindow` in `internal/onekey` does the same without building the
+program. With `ONEKEY_TEST_PICTURES=<folder>` it also saves pictures of the windows.
+
+If Windows Defender removes the test program ("contains a virus or potentially unwanted
+software"), see [FINAL_REVIEW.md](FINAL_REVIEW.md). Do not switch Defender off for it.
+
 ## Skipped here
 
 | Test | Why |
@@ -43,7 +49,7 @@ click through the real page in a real browser.
 ## Never run
 
 * Anything on Linux or macOS.
-* A real website account or a real API key. The owner should do that first.
+* A real API key, or more than one real website account. The owner should do that first.
 * A real power cut; a week of continuous use; a computer with little memory.
 * A check by an outside security expert.
 

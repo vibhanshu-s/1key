@@ -218,6 +218,10 @@ func extractPlaceholder(r *http.Request) (string, []AuthSlot, int) {
 			} else if containsPlaceholderMarker(cred) {
 				return "", nil, phAmbiguous
 			}
+		case len(fields) == 1 && isPlaceholderValue(fields[0]):
+			add(fields[0], AuthSlot{Kind: "authorization"})
+		case len(fields) == 2 && schemeWord(fields[0]) && isPlaceholderValue(fields[1]):
+			add(fields[1], AuthSlot{Kind: "authorization", Name: fields[0]})
 		default:
 			if containsPlaceholderMarker(v) {
 				return "", nil, phAmbiguous
@@ -404,7 +408,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, sl := range slots {
-		if !standardSlots[sl.String()] && sl != keySlot {
+		own := sl == keySlot || sl.Kind == "authorization" && keySlot.Kind == sl.Kind && strings.EqualFold(sl.Name, keySlot.Name)
+		if !standardSlots[sl.String()] && !own {
 			grant.Secret.Release()
 			deny(http.StatusBadRequest, "placeholder_smuggling", "A 1Key placeholder appears in "+sl.String()+", which is not this key's auth slot.")
 			return
@@ -458,6 +463,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			outReq.Header.Set("Authorization", "Bearer "+string(secret))
 		case "basic":
 			outReq.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString(secret))
+		case "authorization":
+			outReq.Header.Set("Authorization", strings.TrimPrefix(keySlot.Name+" ", " ")+string(secret))
 		case "header":
 			outReq.Header.Set(keySlot.Name, string(secret))
 		case "query":

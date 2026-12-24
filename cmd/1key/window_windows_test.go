@@ -20,8 +20,14 @@ import (
 
 // The test program is also the frame the app starts.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == "window" {
+	if len(os.Args) > 1 && (os.Args[1] == "window" || os.Args[1] == "pick-folder") {
 		os.Exit(run(os.Args[1:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "console-check" {
+		dir, _ := os.Getwd()
+		fmt.Println("hello")
+		_ = os.WriteFile(os.Args[2], []byte(fmt.Sprint(isTerminal(os.Stdin), " ", dir, " ", os.Args[3])), 0o600)
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
@@ -48,19 +54,78 @@ func eventually(t *testing.T, what string, f func() bool) {
 	t.Fatal("never happened: " + what)
 }
 
-// The real window in its real frame, on a desktop nobody sees.
-func TestWindowFrame(t *testing.T) {
-	if browser.Find() == "" {
-		t.Skip("no Chromium browser installed")
-	}
+// hiddenDesktop moves this test, and the windows it opens, out of sight.
+func hiddenDesktop(t *testing.T) {
+	t.Helper()
 	runtime.LockOSThread() // and never unlocked: its desktop is not the user's
-	name := fmt.Sprintf("1key-test-%d", os.Getpid())
+	name := fmt.Sprintf("1key-test-%d-%d", os.Getpid(), time.Now().UnixNano())
 	desk := usr("CreateDesktopW", uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(name))), 0, 0, 0, windows.GENERIC_ALL, 0)
 	if desk == 0 || usr("SetThreadDesktop", desk) == 0 {
 		t.Skip("no second desktop here")
 	}
 	browser.TestDesktop = name
-	defer func() { browser.TestDesktop = "" }()
+	t.Cleanup(func() { browser.TestDesktop = "" })
+}
+
+// The folder window of Windows, in its own process: cancelled, then answered.
+func TestPickFolder(t *testing.T) {
+	hiddenDesktop(t)
+	const command, ok, cancel = 0x111, 1, 2
+	for _, press := range []uintptr{cancel, ok} {
+		type result struct {
+			dir string
+			err error
+		}
+		done := make(chan result, 1)
+		go func() { d, err := pickFolder(); done <- result{d, err} }()
+		var dlg uintptr
+		eventually(t, "the folder window", func() bool {
+			dlg = usr("FindWindowExW", 0, 0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("#32770"))), 0)
+			return dlg != 0 && usr("IsWindowVisible", dlg) != 0
+		})
+		if ownerOf(dlg) == os.Getpid() {
+			t.Fatal("the folder window is in the process with the keys")
+		}
+		time.Sleep(500 * time.Millisecond)
+		usr("PostMessageW", dlg, command, press, 0)
+		select {
+		case r := <-done:
+			if r.err != nil || (press == cancel) != (r.dir == "") {
+				t.Fatalf("button %d: %q %v", press, r.dir, r.err)
+			}
+			if _, err := os.Stat(r.dir); press == ok && err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatal("no answer")
+		}
+	}
+}
+
+// A project gets a real console of its own, in its folder.
+func TestStartConsole(t *testing.T) {
+	hiddenDesktop(t)
+	dir, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := browser.StartConsole(exe, []string{"console-check", out, `a "b" c`}, dir, "test", false); err != nil {
+		t.Fatal(err)
+	}
+	var b []byte
+	eventually(t, "the program ran", func() bool { b, _ = os.ReadFile(out); return len(b) > 0 })
+	if string(b) != "true "+dir+` a "b" c` {
+		t.Fatalf("%s", b)
+	}
+}
+
+// The real window in its real frame, on a desktop nobody sees.
+func TestWindowFrame(t *testing.T) {
+	if browser.Find() == "" {
+		t.Skip("no Chromium browser installed")
+	}
+	hiddenDesktop(t)
 
 	home := filepath.Join(t.TempDir(), "home")
 	t.Setenv("ONEKEY_HOME", home)

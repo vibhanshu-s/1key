@@ -1,7 +1,8 @@
 # Architecture
 
 One Go program, `1key.exe`. Started without a command it is the app; the same file
-is the command line and the MCP server that agents start.
+is the command line and the MCP server that agents start. What it is for, and which test
+proves each goal, is in [GOALS.md](GOALS.md).
 
 ```
 agent ──MCP──> 1key mcp ──┐                         ┌─> gateway ──TLS──> the key's own host

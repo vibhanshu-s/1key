@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,11 @@ type AppOptions struct {
 	AgentProxy http.Handler
 	// Exe is this program, for the agents' MCP settings.
 	Exe string
+	// StartProject starts a saved project in a terminal window of its own,
+	// through `1key exec --ask`; PickFolder lets the user choose a folder and
+	// returns nothing if they do not. Both are nil where there is no window.
+	StartProject func(p Project) error
+	PickFolder   func() (string, error)
 	// Terminal: there is no 1Key window (docs/LINUX.md). `1key allow` answers
 	// agents' questions, and websites cannot be opened.
 	Terminal bool
@@ -434,6 +440,7 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 			Link     string `json:"link"`
 			Host     string `json:"host"`
 			Username string `json:"username"`
+			Email    string `json:"email"`
 			Password string `json:"password"`
 		}
 		if err := decodeBody(r, &b); err != nil {
@@ -441,11 +448,12 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 			return true
 		}
 		var out any = map[string]string{"ok": "saved"}
+		in := LoginInput{Email: b.Email, Username: b.Username, Password: b.Password}
 		var err error
 		if path == "logins" {
-			out, err = s.AddLogin(ctx, b.Name, b.Link, b.Username, b.Password)
+			out, err = s.AddLogin(ctx, b.Name, b.Link, in)
 		} else {
-			err = s.EditLogin(ctx, parts[1], b.Host, b.Username, b.Password)
+			err = s.EditLogin(ctx, parts[1], b.Host, in)
 		}
 		if err != nil {
 			fail(err)
@@ -459,6 +467,7 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 		var b struct {
 			Passphrase string   `json:"passphrase"`
 			Also       []string `json:"also"`
+			Session    bool     `json:"session"`
 		}
 		allow := parts[2] == "allow"
 		if s.Locked() { // locking ended every question; do not unlock for one
@@ -480,7 +489,7 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 				return true
 			}
 		}
-		if err := s.Decide(ctx, parts[1], allow, b.Also); err != nil {
+		if err := s.Decide(ctx, parts[1], Answer{Allow: allow, Also: b.Also, Session: b.Session}); err != nil {
 			fail(err)
 			return true
 		}
@@ -497,6 +506,8 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 			return true
 		}
 		writeJSON(w, 200, map[string]string{"ok": "ask-again"})
+	case page && parts[0] == "projects":
+		return c.handleProjects(w, r, s, parts)
 	case parts[0] == "agent" && len(parts) == 2 && post && from == callerCLI:
 		c.handleAgent(w, r, s, parts[1])
 	default:
@@ -525,6 +536,7 @@ type agentCall struct {
 	Reason  string     `json:"reason,omitempty"`
 	Request APIRequest `json:"request"`
 	Page    PageAction `json:"page"`
+	Run     RunProject `json:"run"`
 }
 
 // APIRequest is one HTTP request an agent wants made with a saved key.
@@ -544,6 +556,7 @@ type APIReply struct {
 	Body      string            `json:"body"`
 	Base64    bool              `json:"base64,omitempty"`    // body is binary
 	Truncated bool              `json:"truncated,omitempty"` // longer than 1 MB
+	Note      string            `json:"note,omitempty"`      // from 1Key, not from the provider
 }
 
 func (c *ControlServer) handleAgent(w http.ResponseWriter, r *http.Request, s *Service, do string) {
@@ -577,6 +590,17 @@ func (c *ControlServer) handleAgent(w http.ResponseWriter, r *http.Request, s *S
 		out, err = map[string]any{"note": note, "page": v}, e
 	case "page":
 		out, err = s.AgentPage(ctx, peer, b.Agent, b.Account, b.Page)
+	case "project":
+		out, err = s.AgentProject(withWhy(ctx, b.Reason, ""), peer, b.Agent, b.Run)
+	case "run":
+		var p Project
+		self, _ := os.Executable()
+		out, p, err = s.AgentRun(ctx, peer, b.Agent, b.Run, []string{self, c.app.Exe}, c.proxyPort)
+		if err == nil && p.Folder != "" {
+			if e := c.changeConfig(s, func(cfg *Config) { cfg.Projects = keepProject(cfg.Projects, p) }); e != nil {
+				s.log.Warn("onekey.project_not_listed")
+			}
+		}
 	case "end":
 		if _, err = s.agent(peer, b.Agent); err == nil {
 			err = s.EndAgent(ctx, b.Agent)
@@ -686,6 +710,9 @@ func (c *ControlServer) agentRequest(ctx context.Context, s *Service, peer gatew
 		out.Headers[strings.ToLower(n)] = strings.Join(v, ", ")
 	}
 	delete(out.Headers, "x-1key-route")
+	if out.Status == http.StatusUnauthorized {
+		out.Note = refusedKey
+	}
 	if b := rec.b.Bytes(); utf8.Valid(b) || rec.more && utf8.Valid(b[:max(0, len(b)-utf8.UTFMax)]) {
 		out.Body = strings.ToValidUTF8(string(b), "")
 	} else {
@@ -693,6 +720,8 @@ func (c *ControlServer) agentRequest(ctx context.Context, s *Service, peer gatew
 	}
 	return out, nil
 }
+
+const refusedKey = "The provider did not accept this key. Do not ask the user for the key. Tell them that it may have expired, or may have to be sent in another way or with a username, and that they can correct each of these in 1Key: Saved, then Change next to this account."
 
 // cappedReply collects the proxy's answer up to maxAgentReply.
 type cappedReply struct {
@@ -719,4 +748,100 @@ func (r *cappedReply) Write(b []byte) (int, error) {
 		return room, io.ErrShortWrite
 	}
 	return r.b.Write(b)
+}
+
+// handleProjects serves the list of projects in the window.
+func (c *ControlServer) handleProjects(w http.ResponseWriter, r *http.Request, s *Service, parts []string) bool {
+	ctx, get, post := r.Context(), r.Method == http.MethodGet, r.Method == http.MethodPost
+	fail := func(err error) bool { apiError(w, statusFor(err), err.Error()); return true }
+	list := func() bool {
+		cfg, err := LoadConfig(s.DataDir())
+		if err != nil {
+			return fail(err)
+		}
+		ks, err := s.ListKeys(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		keys := []map[string]string{}
+		for _, k := range ks {
+			if k.Kind == KindAPI && k.Status == "active" {
+				spec := SpecForKey(k)
+				keys = append(keys, map[string]string{"name": k.Name, "env_key": spec.EnvKey, "env_base": spec.EnvBase})
+			}
+		}
+		writeJSON(w, 200, map[string]any{"projects": s.Projects(ctx, cfg.Projects), "keys": keys, "can_start": c.app.StartProject != nil, "can_pick": c.app.PickFolder != nil})
+		return true
+	}
+	switch {
+	case len(parts) == 1 && get:
+		return list()
+	case len(parts) == 1 && post:
+		var b struct {
+			Folder  string   `json:"folder"`
+			Command string   `json:"command"`
+			Keys    []string `json:"keys"`
+		}
+		if err := decodeBody(r, &b); err != nil {
+			return fail(err)
+		}
+		if strings.TrimSpace(b.Folder) == "" {
+			return fail(ErrBadProject)
+		}
+		p, err := Project{Folder: b.Folder, Command: SplitCommand(b.Command), Keys: b.Keys}.checked()
+		if err == nil {
+			_, err = s.chooseKeys(ctx, p.Keys)
+		}
+		if err == nil {
+			err = c.changeConfig(s, func(cfg *Config) { cfg.Projects = keepProject(cfg.Projects, p) })
+		}
+		if err != nil {
+			return fail(err)
+		}
+		return list()
+	case len(parts) == 2 && parts[1] == "pick" && post:
+		if c.app.PickFolder == nil {
+			return fail(ErrInternal)
+		}
+		dir, err := c.app.PickFolder()
+		if err != nil {
+			return fail(errors.New("the folder window could not be opened. Paste the folder's path instead"))
+		}
+		writeJSON(w, 200, map[string]string{"folder": dir})
+		return true
+	case len(parts) == 3 && post && (parts[2] == "start" || parts[2] == "stop" || parts[2] == "remove"):
+		cfg, err := LoadConfig(s.DataDir())
+		if err != nil {
+			return fail(err)
+		}
+		i := slices.IndexFunc(cfg.Projects, func(p Project) bool { return p.ID() == parts[1] })
+		if i < 0 {
+			return fail(ErrNoProject)
+		}
+		switch parts[2] {
+		case "start":
+			if c.app.StartProject == nil {
+				return fail(ErrInternal)
+			}
+			p, err := cfg.Projects[i].checked()
+			if err != nil {
+				return fail(err)
+			}
+			s.askAgainFor(parts[1])
+			if err := c.app.StartProject(p); err != nil {
+				return fail(err)
+			}
+		case "remove":
+			if err := c.changeConfig(s, func(cfg *Config) {
+				cfg.Projects = slices.DeleteFunc(cfg.Projects, func(p Project) bool { return p.ID() == parts[1] })
+			}); err != nil {
+				return fail(err)
+			}
+			s.StopProject(ctx, parts[1])
+		case "stop":
+			s.StopProject(ctx, parts[1])
+		}
+		return list()
+	}
+	return false
 }

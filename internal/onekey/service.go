@@ -14,6 +14,7 @@ package onekey
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -37,6 +38,7 @@ import (
 	"1api.local/core/internal/gateway"
 	"1api.local/core/internal/keyprovider"
 	"1api.local/core/internal/logx"
+	"1api.local/core/internal/procpeer"
 	"1api.local/core/internal/redaction"
 	"1api.local/core/internal/store"
 	"1api.local/core/internal/vault"
@@ -73,8 +75,9 @@ var (
 	ErrKeyBadChars        = errors.New("the key contains spaces or control characters. Paste only the key itself and try again")
 	ErrIsPlaceholder      = errors.New("that is a 1Key placeholder, not a real key. Paste the key from your provider's dashboard")
 	ErrBadProvider        = errors.New("unknown provider. Use one of: openai, anthropic, gemini, openrouter, custom")
-	ErrBadAuth            = errors.New("unknown --auth style. Use one of: bearer, basic, x-api-key, x-goog-api-key, header:<Header-Name>, query:<param_name>")
-	ErrBasicNeedsUser     = errors.New("this kind of key needs your username in front: enter it as username:key (for example myname:abc12345). If the website gave you a single token without a username, choose Authorization: Bearer under \"How the key is sent\"")
+	ErrBadAuth            = errors.New("1Key cannot send a key that way. Possible are: bearer, basic, x-api-key, x-goog-api-key, header:<Name> (a name that starts with X-, or one like Api-Key), query:<name>, authorization (the key alone) and authorization:<Word>")
+	ErrBasicNeedsUser     = errors.New("this kind of key is sent together with a username, and the username is missing or not usable. Fill in the username, or enter both as username:key (for example myname:abc12345). If the website gave you a single token without a username, choose Authorization: Bearer under \"How the key is sent\"")
+	ErrOneMethod          = errors.New("this provider takes its keys in one way only, and 1Key uses it")
 	ErrBadHost            = errors.New("custom host must be a plain DNS name like api.example.com (HTTPS on port 443 is used)")
 	ErrBadProject         = errors.New("project must be an existing directory")
 	ErrPlaceholderUnknown = errors.New("no placeholder with that id. See them with: 1key list --placeholders")
@@ -121,8 +124,10 @@ type Service struct {
 
 	// Strict-mode run keys live only in memory (never in the datastore).
 	binder ProcessBinder
-	rmu    sync.Mutex
-	runs   map[string]*runKey // token digest -> run key
+	// ownProgram reports whether a process runs one of these files.
+	ownProgram func(p procpeer.Proc, files []string) bool
+	rmu        sync.Mutex
+	runs       map[string]*runKey // token digest -> run key
 	// session holds the digests of .env virtual keys issued since the last
 	// unlock, with their expiry. It is memory only: locking or stopping 1Key
 	// ends them all, and editing the database cannot extend one.
@@ -526,7 +531,7 @@ func Open(ctx context.Context, dir string, opts Options) (*Service, error) {
 	if binder == nil {
 		binder = osBinder{}
 	}
-	return &Service{dir: dir, st: st, log: lg, now: now, binder: binder, askPatience: askPatience, idle: idleClock{now: now}}, nil
+	return &Service{dir: dir, st: st, log: lg, now: now, binder: binder, ownProgram: isOwnProgram, askPatience: askPatience, idle: idleClock{now: now}}, nil
 }
 
 // DataDir returns the service data directory.
@@ -583,6 +588,20 @@ func (s *Service) Unlock(ctx context.Context, passphrase []byte) error {
 		return s.wrongOrDamaged(ctx, passphrase)
 	}
 	u := &unlocked{core: core, cust: cust, app: app, root: root}
+	// On its own: if it fails, what is saved can still be used as before.
+	if err := s.st.WriteTx(ctx, func(tx *sql.Tx) error {
+		// First: a foreign rule on a table would go with the old table, unseen.
+		if err := checkDatabaseRules(ctx, tx); err != nil {
+			return err // found again below, which stops the unlocking
+		}
+		done, err := store.UpgradeOnekeyTables(ctx, tx)
+		if err != nil || !done {
+			return err
+		}
+		return appendAuditTx(ctx, tx, app, s.now, "onekey.tables_upgraded", map[string]any{})
+	}); err != nil {
+		s.log.Warn("onekey.tables_not_upgraded")
+	}
 	// Virtual keys never outlive a session: close any left from the last one.
 	var changed error
 	if err := s.st.WriteTx(ctx, func(tx *sql.Tx) error {
@@ -752,7 +771,7 @@ type AddKeyRequest struct {
 	Name     string
 	Provider string
 	Host     string // custom provider only
-	Auth     string // custom provider only: bearer | x-api-key | x-goog-api-key
+	Auth     string // custom provider only: see gateway.ParseAuthStyle
 	Username string // optional; with basic auth it is put in front of the key
 	Secret   []byte
 }
@@ -842,36 +861,44 @@ func (s *Service) AddKey(ctx context.Context, req AddKeyRequest) (KeyInfo, error
 	if isPlaceholder(secret) {
 		return KeyInfo{}, ErrIsPlaceholder
 	}
-	if spec.Auth == gateway.AuthBasic && !validBasic(secret) {
-		if u := strings.TrimSpace(req.Username); u != "" {
-			if strings.ContainsRune(u, ':') {
-				return KeyInfo{}, ErrBasicNeedsUser
-			}
-			for i := 0; i < len(u); i++ {
-				if u[i] <= ' ' || u[i] == 0x7f {
-					return KeyInfo{}, ErrKeyBadChars
-				}
-			}
-			if len(u) >= maxSecretLen || len(u)+1+len(secret) > maxSecretLen {
-				return KeyInfo{}, ErrKeyTooLong
-			}
-			combined := append([]byte(u+":"), secret...)
-			defer redaction.Wipe(combined)
-			if err := secretError(combined); err != nil {
-				return KeyInfo{}, err
-			}
-			secret = combined
-		}
-		if !validBasic(secret) {
-			return KeyInfo{}, ErrBasicNeedsUser
-		}
-	}
 	if spec.Auth == gateway.AuthBasic {
-		if hidesPlaceholder(secret) {
-			return KeyInfo{}, ErrIsPlaceholder
+		if secret, err = withUsername(req.Username, secret); err != nil {
+			return KeyInfo{}, err
 		}
+		defer redaction.Wipe(secret)
 	}
 	return s.storeKey(ctx, req.Name, spec, secret)
+}
+
+// withUsername returns username:key in a new buffer. The key may contain a
+// colon itself, so a username that is given is always put in front, unless it
+// is there already. Without one the key must be in that form.
+func withUsername(username string, key []byte) ([]byte, error) {
+	u := strings.TrimSpace(username)
+	if strings.ContainsRune(u, ':') {
+		return nil, ErrBasicNeedsUser
+	}
+	if u != "" && !bytes.HasPrefix(key, []byte(u+":")) {
+		if isPlaceholder(key) {
+			return nil, ErrIsPlaceholder
+		}
+		key = append([]byte(u+":"), key...)
+	} else {
+		key = append([]byte(nil), key...)
+	}
+	err := secretError(key)
+	switch {
+	case err != nil:
+	case !validBasic(key):
+		err = ErrBasicNeedsUser
+	case hidesPlaceholder(key):
+		err = ErrIsPlaceholder
+	}
+	if err != nil {
+		redaction.Wipe(key)
+		return nil, err
+	}
+	return key, nil
 }
 
 // storeKey encrypts and saves a checked secret under a new name.
@@ -1021,8 +1048,68 @@ func (s *Service) RotateKey(ctx context.Context, name, shownHost string, newSecr
 	})
 }
 
+// KeyEdit is what the window can change about a saved key. What is empty stays.
+type KeyEdit struct {
+	Auth     string // see gateway.ParseAuthStyle
+	Username string
+	Secret   []byte // wiped
+}
+
+// EditKey changes a key in place. Many websites show a key only once, so its
+// username and the way it is sent can be put right without having it again.
+// The address it goes to cannot be changed.
+func (s *Service) EditKey(ctx context.Context, name, shownHost string, e KeyEdit) error {
+	defer redaction.Wipe(e.Secret)
+	secret := normalizeSecret(e.Secret)
+	if len(secret) > 0 {
+		if err := secretError(secret); err != nil {
+			return err
+		}
+		if isPlaceholder(secret) {
+			return ErrIsPlaceholder
+		}
+	}
+	if e.Auth != "" {
+		spec, err := resolveSpec("custom", shownHost, e.Auth)
+		if err != nil {
+			return err
+		}
+		e.Auth = spec.Auth
+	}
+	return s.rewriteSecret(ctx, name, shownHost, e.Auth, true, func(k keyRow, old []byte) ([]byte, error) {
+		if k.AuthStyle == authLogin {
+			return nil, ErrIsLogin
+		}
+		style, user := cmp.Or(e.Auth, k.AuthStyle), strings.TrimSpace(e.Username)
+		if style != k.AuthStyle && k.Provider != "custom" {
+			return nil, ErrOneMethod
+		}
+		if len(secret) == 0 && style == k.AuthStyle && (user == "" || style != gateway.AuthBasic) {
+			return nil, ErrNoChange
+		}
+		had, key, _ := bytes.Cut(old, []byte(":"))
+		if k.AuthStyle != gateway.AuthBasic {
+			had, key = nil, old
+		}
+		if len(secret) > 0 {
+			key = secret
+		}
+		if style != gateway.AuthBasic {
+			return append([]byte(nil), key...), nil
+		}
+		return withUsername(cmp.Or(user, string(had)), key)
+	})
+}
+
 // replaceSecret swaps a saved secret for what build makes of the old one.
 func (s *Service) replaceSecret(ctx context.Context, name, shownHost string, build func(k keyRow, old []byte) ([]byte, error)) error {
+	return s.rewriteSecret(ctx, name, shownHost, "", true, build)
+}
+
+// rewriteSecret is replaceSecret; auth is the new way to send it, or empty;
+// anew is false when the login itself stays the same, so that what was opened
+// with it can stay open.
+func (s *Service) rewriteSecret(ctx context.Context, name, shownHost, auth string, anew bool, build func(k keyRow, old []byte) ([]byte, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	u, err := s.requireUnlocked()
@@ -1067,7 +1154,7 @@ func (s *Service) replaceSecret(ctx context.Context, name, shownHost string, bui
 		return berr
 	}
 	defer redaction.Wipe(secret)
-	if k.AuthStyle == authLogin {
+	if k.AuthStyle == authLogin && anew {
 		// Pages signed in with the old login still show it, and from now on
 		// only the new one would be removed from them. It may also be another
 		// account. So the pages close and agents have to ask again. This comes
@@ -1076,18 +1163,36 @@ func (s *Service) replaceSecret(ctx context.Context, name, shownHost string, bui
 		s.forgetItem(name)
 	}
 	ts := s.ts()
-	_, err = u.core.RotateCredential(ctx, vault.RotateRequest{
-		Actor: actorLocal, Purpose: purposeOne, ScopeOrg: vault.ScopeOrgLocal, CredentialID: k.credentialID, NewSecret: secret, Expected: &rec,
-	}, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE onekey_keys SET updated_at = ? WHERE name = ?`, ts, name); err != nil {
+	style, event := k.AuthStyle, "onekey.key_rotated"
+	if auth != "" && auth != style {
+		style, event = auth, "onekey.key_method"
+		if rec, err = sealedRecord(name, k.Provider, k.UpstreamHost, style); err != nil {
 			return err
 		}
-		if err := appendAuditTx(ctx, tx, u.app, s.now, "onekey.key_rotated", map[string]any{"key": name}); err != nil {
+	}
+	// One transaction: the way a key is sent is sealed into it, so a new way
+	// without the newly sealed key would make it unusable.
+	if err := s.st.WriteTx(ctx, func(tx *sql.Tx) error {
+		if style != k.AuthStyle {
+			if _, err := u.core.PutProviderTx(ctx, tx, rec); err != nil {
+				return err
+			}
+		}
+		if _, err := u.core.RotateCredentialTx(ctx, tx, vault.RotateRequest{
+			Actor: actorLocal, Purpose: purposeOne, ScopeOrg: vault.ScopeOrgLocal, CredentialID: k.credentialID, NewSecret: secret, Expected: &rec,
+		}); err != nil {
 			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE onekey_keys SET auth_style = ?, updated_at = ? WHERE name = ?`, style, ts, name); err != nil {
+			return err
+		}
+		if anew {
+			if err := appendAuditTx(ctx, tx, u.app, s.now, event, map[string]any{"key": name}); err != nil {
+				return err
+			}
 		}
 		return s.sealUp(ctx, tx, "")
-	})
-	if err != nil {
+	}); err != nil {
 		return ErrInternal
 	}
 	_ = redaction.RegisterSecretBytes(secret)

@@ -10,7 +10,8 @@ owner decided to release it as an early release, knowing this.
 Versions 0.1.2 and 0.1.3 repair two errors that the owner met on the first day
 (BUG_REPORT 11 and 12). All tests were run again on it. Version 0.1.4
 refuses passphrases that are guessed first and removes more forms of a key from API
-answers; all tests were run again. The rest of the table is from 0.1.0.
+answers; all tests were run again. Version 0.1.5 repairs saving and using logins
+(CHANGELOG.md) and adds projects; all tests were run again. The rest of the table is from 0.1.0.
 
 ## Checked
 
@@ -35,10 +36,16 @@ was right in all three; tests were added and they notice the fault now
 
 ## Not proven
 
-* No real website login and no real API key has ever been used with it.
+* One real website login has been used with it, by the owner on 2026-12-23. No real API key has.
 * No outside security expert has looked at it.
 * No real power cut, no long run, no slow computer was tried.
 * The program is not code-signed: Windows shows "unknown publisher".
+* On 2026-12-24 Windows Defender removed one *test* build of 0.1.5 as
+  `Trojan:Win32/Bearfoos.A!ml`. The ending `!ml` means a guess by a learned model, not
+  a known virus. Release builds of 0.1.4 and 0.1.5 were scanned the same day and
+  nothing was found, and later test builds were not removed. It can happen to a user,
+  though. What helps is a code-signing certificate, and reporting the file to Microsoft
+  as a mistake; not telling people to switch Defender off.
 
 ## Known weaknesses and open points
 

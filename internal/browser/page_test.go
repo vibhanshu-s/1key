@@ -209,7 +209,7 @@ func site(t *testing.T) (*httptest.Server, func() []string) {
 		fmt.Fprint(w, page(`<form method=post><input name=user><input type=password name=pw><button>Log in</button></form>`))
 	})
 	h.HandleFunc("/hidden", func(w http.ResponseWriter, r *http.Request) { // the form appears after a click
-		fmt.Fprint(w, page(`<button onclick="f.hidden=false">Sign in with email</button><form id=f hidden method=post action=/check><input name=user><input type=password name=pw><button>Sign in</button></form>`))
+		fmt.Fprint(w, page(`<button onclick="f.hidden=false">Show the form</button><form id=f hidden method=post action=/check><input name=user><input type=password name=pw><button>Sign in</button></form>`))
 	})
 	h.HandleFunc("/file", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="1key-test-download.bin"`)
@@ -383,7 +383,7 @@ func TestWrongPasswordIsReportedAndFieldsNeverReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	var r fillResult
-	if err := p.run(ctx, "fill", &r, s.URL, user, pass, false); err != nil || r.State != "password" {
+	if err := p.run(ctx, "fill", &r, []string{s.URL}, map[string]string{"email": user}, pass, []string{}, true); err != nil || r.State != "password" {
 		t.Fatal(r, err)
 	}
 	v, err := p.Read(ctx)

@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -23,7 +24,8 @@ import (
 // the password.
 type swapper struct {
 	p       *Page
-	host    string // of the saved link
+	host    string   // of the saved link
+	also    []string // hosts of Login.Also
 	standIn string
 	real    string
 	swapped atomic.Int32
@@ -114,11 +116,11 @@ func (s *swapper) paused(params json.RawMessage) {
 	next("Fetch.continueRequest", map[string]any{})
 }
 
-// home reports whether the password may go to this address: the saved website,
-// and never without encryption.
+// home reports whether the password may go to this address: the saved website
+// or one the user allowed for this login, and never without encryption.
 func (s *swapper) home(to string) bool {
 	u, err := url.Parse(to)
-	return err == nil && u.Scheme == s.p.scheme && near(u.Host, s.host)
+	return err == nil && u.Scheme == s.p.scheme && (near(u.Host, s.host) || slices.ContainsFunc(s.also, func(h string) bool { return near(u.Host, h) }))
 }
 
 // encodeFor writes the password the way a request body of this kind needs.

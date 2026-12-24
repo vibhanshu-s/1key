@@ -69,7 +69,7 @@ func TestLongAnswersArriveWhole(t *testing.T) {
 		}
 	}
 	// An answer is not damaged because some password is an ordinary word.
-	if _, err := s.svc.AddLogin(context.Background(), "word", "https://api.example.test/login", "me", "active"); err != nil {
+	if _, err := s.svc.AddLogin(context.Background(), "word", "https://api.example.test/login", LoginInput{Username: "me", Password: "active"}); err != nil {
 		t.Fatal(err)
 	}
 	ks = nil
@@ -83,7 +83,7 @@ func TestLongAnswersArriveWhole(t *testing.T) {
 func TestAgentCannotTryOutOtherPasswords(t *testing.T) {
 	s, _ := agentStack(t)
 	addTestKey(t, s.svc, "openai")
-	if _, err := s.svc.AddLogin(context.Background(), "bank", "https://api.example.test/login", "somebody@x.test", "834177"); err != nil {
+	if _, err := s.svc.AddLogin(context.Background(), "bank", "https://api.example.test/login", LoginInput{Username: "somebody@x.test", Password: "834177"}); err != nil {
 		t.Fatal(err)
 	}
 	id := allowedAgent(t, s, "openai")
@@ -151,7 +151,7 @@ func signedIn(t *testing.T) (*stack, *agentSession, string) {
 	}
 	t.Cleanup(func() { closeBrowser(t, b) })
 	s.svc.SetAgentHooks(nil, b.NewPage)
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "alice.owner@example.test", "FAKE-old-password-1"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "alice.owner@example.test", Password: "FAKE-old-password-1"}); err != nil {
 		t.Fatal(err)
 	}
 	id := allowedAgent(t, s, "shop")
@@ -169,7 +169,7 @@ func TestChangedLoginEndsItsPages(t *testing.T) {
 	ctx := context.Background()
 	for name, change := range map[string]func(*Service) error{
 		"edit": func(s *Service) error {
-			return s.EditLogin(ctx, "shop", "api.example.test", "bob@example.test", "FAKE-new-password-2")
+			return s.EditLogin(ctx, "shop", "api.example.test", LoginInput{Username: "bob@example.test", Password: "FAKE-new-password-2"})
 		},
 		"expire": func(s *Service) error { return s.RevokeKey(ctx, "shop") },
 	} {
@@ -258,7 +258,7 @@ func TestCleanedView(t *testing.T) {
 func TestCleaningNeedsTheGenuineRecord(t *testing.T) {
 	ctx := context.Background()
 	s, _ := agentStack(t)
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "me@x.test", "FAKE-password"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "me@x.test", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	a := s.svc.agents.byID[allowedAgent(t, s, "shop")]
@@ -284,7 +284,7 @@ func TestLockStopsSignIn(t *testing.T) {
 	}
 	defer closeBrowser(t, b)
 	s.svc.SetAgentHooks(nil, b.NewPage)
-	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", "me@x.test", "FAKE-password"); err != nil {
+	if _, err := s.svc.AddLogin(ctx, "shop", "https://api.example.test/login", LoginInput{Username: "me@x.test", Password: "FAKE-password"}); err != nil {
 		t.Fatal(err)
 	}
 	id := allowedAgent(t, s, "shop")
@@ -894,7 +894,7 @@ func TestQuestionsEnd(t *testing.T) {
 	if _, left := s.svc.Agents(ctx); len(left) != 0 {
 		t.Errorf("still asked: %v", left)
 	}
-	if err := s.svc.Decide(ctx, asks[0].ID, true, nil); err == nil {
+	if err := s.svc.Decide(ctx, asks[0].ID, Answer{Allow: true}); err == nil {
 		t.Error("an old question was answered")
 	}
 }

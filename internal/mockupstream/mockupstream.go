@@ -177,6 +177,8 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	key := ReceivedKey(r.Header)
 	switch {
+	case r.URL.Path == "/moved": // signs people in at another address
+		http.Redirect(w, r, "https://openrouter.ai/login", http.StatusFound)
 	case r.URL.Path == "/login": // a small website with a login
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = io.WriteString(w, `<!doctype html><title>Shop</title><form method=post action=/check><label>Email <input name=u></label><input type=password name=p><button>Sign in</button></form>`)

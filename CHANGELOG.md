@@ -11,6 +11,7 @@
 
 - Another program could name the certificates that 1Key trusts, through the environment variable `SSL_CERT_FILE` or `SSL_CERT_DIR`. Together with control of the network, it could then have read what 1Key sends to an API, the key included. 1Key now ignores these variables. 0.1.5 and earlier are affected.
 - On Windows, only code signed by Microsoft can now be loaded into any 1Key process that holds or passes on something secret. Before, this held for the window's frame only.
+- The browser for website sign-ins no longer asks Google for a spelling dictionary, which Chromium does on some computers.
 - A crash can no longer leave a copy of 1Key's memory in a Windows error report.
 - Backup codes copied in 1Key stay out of Windows' clipboard history and off your other devices, and leave the clipboard after a minute. If a key or password you just saved is still in the clipboard, 1Key offers to clear it.
 

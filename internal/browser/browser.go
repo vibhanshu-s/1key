@@ -175,11 +175,11 @@ func LaunchWindow(o Options) (*Browser, error) {
 // Strict reports whether only Microsoft-signed code can run in the browser.
 func (b *Browser) Strict() bool { return b.strict }
 
-// makersHosts are never reached: Edge and Brave ask them things by themselves,
-// Edge for one sends the address of every page. No website signs in there
+// makersHosts are never reached: browsers ask them things by themselves. Edge
+// for one sends the address of every page, and Chromium fetches a dictionary. No website signs in there
 // (Bing signs in at login.live.com).
 const makersHosts = "MAP edge.microsoft.com ~NOTFOUND , MAP *.smartscreen.microsoft.com ~NOTFOUND , MAP arc.msn.com ~NOTFOUND , " +
-	"MAP www.bing.com ~NOTFOUND , MAP usage-ping.brave.com ~NOTFOUND"
+	"MAP www.bing.com ~NOTFOUND , MAP usage-ping.brave.com ~NOTFOUND , MAP redirector.gvt1.com ~NOTFOUND"
 
 // keepShielded closes helper processes that start later, for a new page for
 // example. Before a password is typed, SignIn checks again and stops if any

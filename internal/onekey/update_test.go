@@ -27,7 +27,7 @@ func signUpdate(k ed25519.PrivateKey, u any) []byte {
 
 func describe(version string, program []byte) Update {
 	sum := sha256.Sum256(program)
-	return Update{Version: version, File: "1key-v" + version + "-windows-amd64.exe", Size: int64(len(program)), SHA256: hex.EncodeToString(sum[:]), Notes: []string{"Better"}}
+	return Update{Version: version, File: updateName(version), Size: int64(len(program)), SHA256: hex.EncodeToString(sum[:]), Notes: []string{"Better"}}
 }
 
 func TestNewerVersion(t *testing.T) {
@@ -61,7 +61,7 @@ func TestUpdateNeedsTheMakersSignature(t *testing.T) {
 	altered, _ := json.Marshal(changed)
 	for name, b := range map[string][]byte{
 		"another key": signUpdate(other, good), "not signed": plain, "changed afterwards": altered, "a signature for something else": unlabelled, "empty": nil, "no JSON": []byte("<html>"),
-		"another file": with(func(u *Update) { u.File = "../1key.exe" }), "no version": with(func(u *Update) { u.Version = "new" }),
+		"another file": with(func(u *Update) { u.File = "../1key.exe" }), "for another system": with(func(u *Update) { u.File = "1key-v9.0.0-plan9-arm.exe" }), "no version": with(func(u *Update) { u.Version = "new" }),
 		"too large": with(func(u *Update) { u.Size = maxUpdate + 1 }), "no size": with(func(u *Update) { u.Size = 0 }), "no checksum": with(func(u *Update) { u.SHA256 = "" }),
 	} {
 		if _, err := readUpdate(b, key); err == nil {
@@ -106,9 +106,6 @@ func fakeProgram(t *testing.T, version string) []byte {
 }
 
 func TestUpdateInstall(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("updates are for Windows")
-	}
 	up, err := mockupstream.Start()
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +155,7 @@ func TestUpdateInstall(t *testing.T) {
 	swapped := bytes.Clone(exe)
 	swapped[len(swapped)-1] ^= 1
 	liar := describe("9.0.0", exe)
-	liar.Version, liar.File = "9.0.1", "1key-v9.0.1-windows-amd64.exe"
+	liar.Version, liar.File = "9.0.1", updateName("9.0.1")
 	for name, c := range map[string]struct {
 		u    Update
 		body []byte
@@ -197,6 +194,9 @@ func TestUpdateInstall(t *testing.T) {
 	if b, _ := os.ReadFile(kept); !bytes.Equal(b, exe) {
 		t.Fatal("another file was installed")
 	}
+	if runtime.GOOS != "windows" {
+		return // the rest is about NewerCopy, which only Windows has
+	}
 	// An old download opens the newer copy, as long as nobody changed that.
 	if to, ok := NewerCopy(dir, p.Key); !ok || to != kept {
 		t.Error("the new copy is not found")
@@ -211,9 +211,6 @@ func TestUpdateInstall(t *testing.T) {
 }
 
 func TestUpdatesAPI(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("updates are for Windows")
-	}
 	s, _ := agentStack(t)
 	pub, priv, _ := ed25519.GenerateKey(nil)
 	u := NewUpdater(filepath.Join(t.TempDir(), "p"), "1key"+exeEnding, hex.EncodeToString(pub), runPlain)
@@ -222,7 +219,7 @@ func TestUpdatesAPI(t *testing.T) {
 	s.ctl.SetApp(AppOptions{Updates: u, Restart: func(exe string) { restart <- exe }})
 	exe := fakeProgram(t, "9.0.0")
 	s.up.Serve("/downloads/"+updateFile, signUpdate(priv, describe("9.0.0", exe)))
-	s.up.Serve("/downloads/1key-v9.0.0-windows-amd64.exe", exe)
+	s.up.Serve("/downloads/"+updateName("9.0.0"), exe)
 	asked := func() (n int) {
 		for _, r := range s.up.Requests() {
 			if r.Host == UpdateHost {

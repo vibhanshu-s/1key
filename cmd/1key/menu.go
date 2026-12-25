@@ -959,29 +959,33 @@ func (m *menu) agents() error {
 }
 
 func (m *menu) agent(a onekey.AgentInfo) error {
-	rows := []row{{id: "end", label: "Disconnect", detail: "It must ask again", act: func() error {
-		if err := m.do("POST", "agents/"+a.ID+"/end", nil, nil); err != nil {
-			return err
+	err := m.list(false, func(string) view {
+		// As it is now: the agent goes on working while the user reads this.
+		if i := slices.IndexFunc(m.state.Agents, func(x onekey.AgentInfo) bool { return x.ID == a.ID }); i >= 0 {
+			a = m.state.Agents[i]
 		}
-		m.polled = time.Time{}
-		m.say(a.Name + " is disconnected.")
-		return errDone
-	}}}
-	if len(a.Denied) > 0 {
-		rows = append(rows, row{id: "again", label: "Let it ask again", detail: "for " + strings.Join(a.Denied, ", "), act: func() error {
-			if err := m.do("POST", "agents/"+a.ID+"/ask-again", nil, nil); err != nil {
+		rows := []row{{id: "end", label: "Disconnect", detail: "It must ask again", act: func() error {
+			if err := m.do("POST", "agents/"+a.ID+"/end", nil, nil); err != nil {
 				return err
 			}
+			m.polled = time.Time{}
+			m.say(a.Name + " is disconnected.")
 			return errDone
-		}})
-	}
-	var used []string
-	for n, c := range a.Items {
-		used = append(used, n+" (used "+plural(c, "time", "times")+")")
-	}
-	slices.Sort(used)
-	facts := [][2]string{{"Started by", a.Program}, {"Since", when(a.StartedAt)}, {"Allowed", strings.Join(used, ", ")}, {"Not allowed", strings.Join(a.Denied, ", ")}}
-	err := m.list(false, func(string) view {
+		}}}
+		if len(a.Denied) > 0 {
+			rows = append(rows, row{id: "again", label: "Let it ask again", detail: "for " + strings.Join(a.Denied, ", "), act: func() error {
+				if err := m.do("POST", "agents/"+a.ID+"/ask-again", nil, nil); err != nil {
+					return err
+				}
+				return errDone
+			}})
+		}
+		var used []string
+		for n, c := range a.Items {
+			used = append(used, n+" (used "+plural(c, "time", "times")+")")
+		}
+		slices.Sort(used)
+		facts := [][2]string{{"Started by", a.Program}, {"Since", when(a.StartedAt)}, {"Allowed", strings.Join(used, ", ")}, {"Not allowed", strings.Join(a.Denied, ", ")}}
 		return view{title: a.Name, body: append(m.facts(facts), m.wrap(tui.Quiet, "The name is what the program calls itself.")...), rows: rows}
 	})
 	if errors.Is(err, errDone) {

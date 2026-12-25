@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.6 (Windows and Linux, not published yet)
+## v0.1.6 (Windows and Linux, 2026-12-25)
 
 **First version for Linux**
 

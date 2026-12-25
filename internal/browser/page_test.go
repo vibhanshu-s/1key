@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -675,7 +677,13 @@ func TestOfflineWindow(t *testing.T) {
 		t.Skip("no Chromium browser installed")
 	}
 	s, _ := site(t)
-	b, err := Launch(Options{ProfileDir: filepath.Join(t.TempDir(), "p"), Headless: true, ExtraArgs: Offline})
+	args := slices.Clone(Offline)
+	if runtime.GOOS != "windows" {
+		// It only saves memory in the window, which is for Windows. Chrome for
+		// Linux ends with it on a computer without a graphics card.
+		args = slices.DeleteFunc(args, func(a string) bool { return a == "--in-process-gpu" })
+	}
+	b, err := Launch(Options{ProfileDir: filepath.Join(t.TempDir(), "p"), Headless: true, ExtraArgs: args})
 	if err != nil {
 		t.Fatal(err)
 	}

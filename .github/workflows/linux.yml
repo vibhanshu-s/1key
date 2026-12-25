@@ -38,13 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: What each browser says when it starts
-        run: |
-          sysctl kernel.apparmor_restrict_unprivileged_userns || true
-          for b in google-chrome chromium chromium-browser microsoft-edge; do
-            for more in "" "--disable-gpu --in-process-gpu --renderer-process-limit=1"; do
-              echo "== $b $more"; readlink -f "/usr/bin/$b" || continue
-              timeout 15 "$b" --headless=new --user-data-dir="$(mktemp -d)" --no-first-run --enable-features=NetworkServiceInProcess2 $more --dump-dom about:blank 2>&1 | head -12 || true
-            done
-          done
+      # Ubuntu keeps browsers it does not know from making their sandbox, and they
+      # then refuse to start. The sandbox stays on; this lets them make it.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: go test -count=1 -parallel 2 ./internal/browser

@@ -461,8 +461,8 @@ sh scripts/check.sh
 
 Both build, vet and test on this computer, then build and vet for windows/amd64,
 linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64. The second part only
-compiles. On Linux and macOS no test has been run from here: Linux OFD file locks and
-Unix permission tests are NOT RUN. `.github/workflows/linux.yml` runs them on real Linux after a push. Details: [docs/TESTING.md](docs/TESTING.md) and
+compiles. On macOS no test has been run. On Linux, x64 and ARM64,
+`.github/workflows/linux.yml` runs the tests on GitHub after every push. Details: [docs/TESTING.md](docs/TESTING.md) and
 [docs/CROSS_PLATFORM_CHECKS.md](docs/CROSS_PLATFORM_CHECKS.md).
 
 One rule is checked by a test: `internal/gateway`, which talks to the internet,

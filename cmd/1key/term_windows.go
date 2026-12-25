@@ -5,11 +5,13 @@ package main
 import (
 	"os"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
 const enableEchoInput = 0x0004
 
-var procSetConsoleMode = syscall.NewLazyDLL("kernel32.dll").NewProc("SetConsoleMode")
+var procSetConsoleMode = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleMode")
 
 func isTerminal(f *os.File) bool {
 	var mode uint32

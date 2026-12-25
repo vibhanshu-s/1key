@@ -24,6 +24,7 @@ type Config struct {
 	LastBackup     time.Time `json:"last_backup,omitzero"`
 	LastBackupSize int64     `json:"last_backup_size,omitempty"`
 	Projects       []Project `json:"projects,omitempty"` // only a list: it gives no access
+	Updates        string    `json:"updates,omitempty"`  // "on": look for new versions daily; "off"; empty: not asked yet
 }
 
 // LockAfter is how long the app may stay open unused; zero means for ever.
@@ -91,6 +92,8 @@ type RunInfo struct {
 	ProxyAddr    string `json:"proxy_addr"`
 	ControlAddr  string `json:"control_addr"`
 	ControlToken string `json:"control_token"`
+	// ControlSocket is used instead of ControlAddr where there is one (Linux).
+	ControlSocket string `json:"control_socket,omitempty"`
 }
 
 func runInfoPath(dir string) string { return filepath.Join(dir, "run.json") }

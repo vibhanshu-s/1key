@@ -26,7 +26,7 @@ func startProject(p onekey.Project) error {
 	for _, k := range p.Keys {
 		args = append(args, "--key", k)
 	}
-	if err := browser.StartConsole(exe, append(append(args, "--"), p.Command...), p.Folder, filepath.Base(p.Folder)+" - 1Key", headless()); err != nil {
+	if err := browser.StartConsole(exe, append(append(args, "--"), p.Command...), p.Folder, filepath.Base(p.Folder)+" - 1Key", headless(), theirEnv); err != nil {
 		return errors.New("the project could not be started")
 	}
 	return nil

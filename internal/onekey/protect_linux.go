@@ -18,9 +18,6 @@ func ProtectProcess() error {
 	return nil
 }
 
-// ProtectMCP is ProtectProcess for `1key mcp`. Here it does nothing: Linux also
-// hides the sockets of a non-dumpable process (/proc/<pid>/fd) from other
-// programs, 1Key itself included, so 1Key could not tell which program is
-// calling and would refuse every agent. `1key mcp` never holds a saved key or
-// the passphrase (docs/LINUX.md says what this leaves open).
-func ProtectMCP() error { return nil }
+// ProtectMCP is ProtectProcess for `1key mcp`. It can be closed too: 1Key does
+// not have to look into it to know who is calling (private_linux.go).
+func ProtectMCP() error { return ProtectProcess() }

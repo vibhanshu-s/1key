@@ -94,7 +94,7 @@
     </form>
     <p id="gate-wait" class="muted">Opening…</p>
   </div>
-  <p class="gate-foot">Everything stays on this computer, encrypted. No account, nothing sent.</p>
+  <p class="gate-foot">What you save stays on this computer, encrypted. No account.</p>
 </main>
 
 <div id="app" class="app hidden">
@@ -112,6 +112,7 @@
 
   <main>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <div id="update-ready" class="note bar hidden"><span id="update-ready-text"></span><button id="update-btn" class="primary">Update</button></div>
 
     <section id="page-saved" class="page">
       <div class="head">
@@ -119,6 +120,7 @@
         <button id="add-btn" class="primary"><svg><use href="#i-plus"/></svg>Add</button>
       </div>
       <div id="no-backup" class="note bar hidden"><span>No backup yet. If this computer breaks, everything here is lost.</span><button data-backup>Back up</button></div>
+      <div id="update-ask" class="note bar hidden"><span>Should 1Key tell you when there is a new version? It then asks its own website once a day. Nothing you saved is sent.</span><div class="actions"><button id="update-no" class="quiet">No</button><button id="update-yes">Yes</button></div></div>
       <input id="search" type="search" class="search hidden" placeholder="Search" aria-label="Search saved items">
       <ul id="items" class="items"></ul>
       <div id="empty" class="empty hidden">
@@ -157,7 +159,7 @@
 
     <section id="page-activity" class="page hidden">
       <div class="card deep"><h2>What leaves this computer</h2>
-        <p class="muted">1Key itself contacts nobody: no account, no updates, no statistics. It only connects to websites you saved, when an agent or project you allowed uses them. A website opened for a sign-in may load parts from other sites, as in any browser.</p>
+        <p class="muted">1Key has no account and no statistics. It only connects to websites you saved, when an agent or project you allowed uses them, and to its own website for updates, if you want that. A website opened for a sign-in may load parts from other sites, as in any browser.</p>
         <ul id="sent" class="sent"></ul></div>
       <h2>Everything that happened</h2>
       <p class="hint">Passwords, keys and page contents are never written down.</p>
@@ -170,6 +172,7 @@
       <div class="card row"><div><h2>Passphrase</h2><p class="muted">Changing it disconnects every agent, and you get new backup codes. Older backup files keep the old one.</p></div><button id="pass-btn">Change</button></div>
       <div class="card row"><div><h2>Ask for the passphrase again</h2><p class="muted">Until then 1Key stays ready for your agents, also with its window closed.</p></div>
         <select id="lock-after" aria-label="Ask for the passphrase again"><option value="0">After a restart</option><option value="240">After 4 unused hours</option><option value="60">After 1 unused hour</option><option value="15">After 15 unused minutes</option><option value="5">After 5 unused minutes</option><option value="-1">After closing the window</option></select></div>
+      <div id="updates" class="card row hidden"><div><h2>Updates</h2><p class="muted" id="update-text"></p></div><div class="actions"><button id="update-daily"></button><button id="update-check">Check now</button></div></div>
       <div class="card row"><div><h2>Notifications</h2><p class="muted">When an agent needs your permission.</p></div><button id="notify-btn">Turn on</button></div>
       <div class="card row"><div><h2>Activity log</h2><p class="muted">Check that no entry was changed or removed.</p></div><button id="verify-btn">Check</button></div>
       <div class="card row"><div><h2>Quit</h2><p class="muted">Locks 1Key and ends it. Agents can't use anything until you open it again.</p></div><button id="quit-btn">Quit 1Key</button></div>
@@ -189,11 +192,13 @@
     <label id="ask-all-row" class="check hidden"><input type="checkbox" id="ask-all"><span><span id="ask-all-name"></span><small>It can then work without asking you again</small></span></label>
     <p id="ask-list" class="note hidden" aria-live="polite"></p>
     <details id="ask-more"><summary>Choose what else to allow</summary><div id="ask-also" class="also"></div></details>
-    <label>Your passphrase <input name="passphrase" type="password" autocomplete="off"></label>
-    <p class="hint">Typing it proves it is you: other programs can click buttons too.</p>
+    <p class="hint">Typing your passphrase proves it is you: other programs can click buttons too.</p>
     <p id="ask-until" class="hint">This session ends when the agent closes, 1Key locks, you press Disconnect under Agents, or after 12 hours.</p>
-    <p class="form-error" role="alert"></p>
-    <div class="dialog-actions"><button type="button" id="ask-deny">Don't allow</button><button type="submit" id="ask-allow" class="primary">Allow for this session</button></div>
+    <div class="ask-foot">
+      <label>Your passphrase <input name="passphrase" type="password" autocomplete="off"></label>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="ask-deny">Don't allow</button><button type="submit" id="ask-allow" class="primary">Allow for this session</button></div>
+    </div>
   </form>
 </dialog>
 

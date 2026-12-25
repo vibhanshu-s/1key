@@ -3,6 +3,7 @@ package onekey
 // Local-only network helpers (docs/EGRESS_INVENTORY.md; pinned by the egress
 // source test). Nothing here contacts another machine:
 //   - Client talks to the running `1key run` control API on 127.0.0.1 only;
+//   - dialSocket opens a socket file on Linux, which no network reaches;
 //   - ReachableFromNetwork dials THIS machine's own non-loopback interface
 //     addresses to prove the proxy/dashboard are NOT exposed to the network.
 
@@ -50,6 +51,9 @@ func NewClient(ri RunInfo) (*Client, error) {
 			if addr != ri.ControlAddr {
 				return nil, errors.New("refused: not the local 1Key control address")
 			}
+			if ri.ControlSocket != "" {
+				return dialPrivate(ctx, ri.ControlSocket)
+			}
 			return d.DialContext(ctx, network, addr)
 		},
 	}
@@ -60,6 +64,11 @@ func NewClient(ri RunInfo) (*Client, error) {
 			return http.ErrUseLastResponse
 		}},
 	}, nil
+}
+
+// dialSocket connects to a socket file of this computer.
+func dialSocket(ctx context.Context, path string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "unix", path)
 }
 
 // Do calls the control API. in (may be nil) is JSON-encoded; out (may be nil)

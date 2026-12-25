@@ -3,6 +3,7 @@ package onekey
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -255,5 +256,37 @@ func TestRepairAgentsWhoseFileIsGone(t *testing.T) {
 		if got := string(repoint([]byte(in), k, exe, exe)); got != in {
 			t.Errorf("%s: changed to %s", name, got)
 		}
+	}
+}
+
+// Agents that start a downloaded 1Key are moved to the copy that stays: also
+// one from another download, and those Claude Code keeps for a single project.
+func TestRepairAgentsOfAnotherDownload(t *testing.T) {
+	bin := t.TempDir()
+	other, exe, gone, foreign := filepath.Join(bin, "1key-v0.0.1.exe"), filepath.Join(bin, "kept.exe"), filepath.Join(bin, "gone.exe"), filepath.Join(bin, "foreign.exe")
+	if out, err := exec.Command("go", "build", "-o", other, "1api.local/core/cmd/1key").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if err := os.WriteFile(foreign, []byte("my own script"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k := mcpKind(t, "claude")
+	entry := func(p string) string {
+		return `{"type": "stdio", "command": ` + string(plainJSON(p)) + `, "args": ["mcp"], "env": {}}`
+	}
+	file := func(a, b, c, d string) string {
+		return `{"numStartups": 3, "projects": {"C:/a": {"allowedTools": [], "mcpServers": {"x": {"command": "x"}, "1key": ` + entry(a) + `}}, "C:/b": {"mcpServers": {}}, "C:/c": 7,` +
+			` "C:/d": {"mcpServers": {"1key": ` + entry(b) + `}}, "C:/e": {"mcpServers": {"1key": ` + entry(c) + `}}}, "mcpServers": {"1key": ` + entry(d) + `}, "last": true}`
+	}
+	if got, want := string(repoint([]byte(file(other, gone, foreign, other)), k, exe, exe)), file(exe, exe, foreign, exe); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if in := file(exe, exe, foreign, exe); string(repoint([]byte(in), k, exe, exe)) != in {
+		t.Error("changed settings that were right")
+	}
+	// Other agents have no such entries: what looks like one is not theirs.
+	in := `{"projects": {"C:/a": {"mcpServers": {"1key": ` + entry(gone) + `}}}}`
+	if got := string(repoint([]byte(in), mcpKind(t, "cursor"), exe, exe)); got != in {
+		t.Errorf("changed %s", got)
 	}
 }

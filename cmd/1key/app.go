@@ -44,6 +44,7 @@ type server struct {
 	ended chan struct{}
 	once  sync.Once
 	pages pageHost
+	next  atomic.Pointer[string] // the program to start when this one has ended
 }
 
 func lateProxy(p *atomic.Pointer[gateway.Proxy]) http.Handler {
@@ -96,11 +97,17 @@ func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Servi
 		proxyLn.Close()
 		return nil, err
 	}
-	s := &server{dir: dir, cfg: cfg, port: port, lg: lg, errc: make(chan error, 2), ended: make(chan struct{})}
+	private, socket, err := onekey.ListenPrivate(dir)
+	if err != nil {
+		proxyLn.Close()
+		ctlLn.Close()
+		return nil, err
+	}
+	s := &server{dir: dir, cfg: cfg, port: port, lg: lg, errc: make(chan error, 3), ended: make(chan struct{})}
 	token := onekey.RandomToken()
 	s.ctl = onekey.NewControlServer(svc, port, token)
 	s.ctl.SetPort(ctlLn.Addr().(*net.TCPAddr).Port)
-	s.ri = onekey.RunInfo{PID: os.Getpid(), ProxyAddr: proxyLn.Addr().String(), ControlAddr: ctlLn.Addr().String(), ControlToken: token}
+	s.ri = onekey.RunInfo{PID: os.Getpid(), ProxyAddr: proxyLn.Addr().String(), ControlAddr: ctlLn.Addr().String(), ControlToken: token, ControlSocket: socket}
 	exe := agentProgram
 	if exe == "" {
 		exe = selfPath()
@@ -133,8 +140,10 @@ func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Servi
 			})
 		},
 		StartProject: starter, PickFolder: picker,
+		Copy: copyPrivately, Holds: clipboardHolds,
 		BackupDir: backupDir, ShowBackups: showFolder,
-		Show: show, Quit: s.quit, Home: userHome, AgentProxy: lateProxy(&s.agent), Terminal: !desktop,
+		Updates: newUpdater(), Restart: func(exe string) { s.next.Store(&exe); s.quit() },
+		Show: show, Quit: func() { noteQuit(); s.quit() }, Home: userHome, AgentProxy: lateProxy(&s.agent), Terminal: !desktop,
 	})
 	s.http = []*http.Server{
 		{Handler: lateProxy(&s.proxy), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20, ErrorLog: lg.StdLogger()},
@@ -147,11 +156,17 @@ func newServer(dir string, cfg onekey.Config, lg *logx.Logger, svc *onekey.Servi
 		if err := s.attach(svc, onAsk); err != nil {
 			proxyLn.Close()
 			ctlLn.Close()
+			if private != nil {
+				private.Close()
+			}
 			return nil, err
 		}
 	}
 	go func() { s.errc <- s.http[0].Serve(proxyLn) }()
 	go func() { s.errc <- s.http[1].Serve(ctlLn) }()
+	if private != nil {
+		go func() { s.errc <- s.http[1].Serve(private) }()
+	}
 	return s, nil
 }
 
@@ -364,6 +379,31 @@ func selfPath() string {
 	return "1key"
 }
 
+// copyDir is where 1Key keeps the copy that agents start.
+func copyDir() (string, error) {
+	base, err := os.UserCacheDir()
+	return filepath.Join(base, "Programs", "1Key"), err
+}
+
+func sameFile(a, b string) bool {
+	x, err1 := os.Stat(a)
+	y, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(x, y)
+}
+
+// newUpdater returns nil where 1Key cannot update itself.
+func newUpdater() *onekey.Updater {
+	dir, name, ok := updateTo()
+	if !ok {
+		return nil
+	}
+	u := onekey.NewUpdater(dir, name, updateKey(), runHidden)
+	if u != nil {
+		applyUpdateHooks(u)
+	}
+	return u
+}
+
 // chooseAgentProgram keeps a copy for the agents where programs of this user
 // belong. Without one they start this file, as long as it stays here.
 func chooseAgentProgram(lg *logx.Logger) {
@@ -371,10 +411,10 @@ func chooseAgentProgram(lg *logx.Logger) {
 	if runtime.GOOS != "windows" {
 		return
 	}
-	base, err := os.UserCacheDir()
+	dir, err := copyDir()
 	if err == nil {
 		var to string
-		if to, err = onekey.KeepCopy(filepath.Join(base, "Programs", "1Key"), agentProgram); err == nil {
+		if to, err = onekey.KeepCopy(dir, agentProgram); err == nil {
 			agentProgram = to
 		}
 	}
@@ -442,6 +482,9 @@ func showRunning(ctx context.Context, dir string) (bool, error) {
 		if cl.Do(ctx, http.MethodPost, "show", nil, &r) == nil && r.OK {
 			return true, nil
 		}
+		if !desktop {
+			return false, fmt.Errorf("1Key is already open in another terminal (process %d). Go there, or answer an agent from here with `1key allow`", ri.PID)
+		}
 		return false, errors.New("1Key is already running in a terminal (`1key run`). Close it there first, or use `1key dashboard`")
 	}
 	return false, nil
@@ -474,7 +517,19 @@ func cmdApp(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// The file the user opened may be older than the copy 1Key has updated.
+	if to, err := copyDir(); err == nil && desktop {
+		if exe, ok := onekey.NewerCopy(to, updateKey()); ok && !sameFile(exe, selfPath()) && launchApp(exe) == nil {
+			return nil
+		}
+	}
+	forgetQuit()
 	lg, _ := logx.New(stderr, logx.Options{Level: logx.LevelWarn})
+	if desktop {
+		if err := replaceOlder(ctx, dir); err != nil {
+			return err
+		}
+	}
 	svc, shown, err := openOrShow(ctx, dir, lg)
 	if shown {
 		return nil
@@ -505,7 +560,15 @@ func cmdApp(ctx context.Context) error {
 		}
 		return err
 	}
-	defer s.close()
+	defer func() {
+		s.close()
+		if exe := s.next.Load(); exe != nil { // last: the new one needs what this one has let go of
+			if err := launchApp(*exe); err != nil {
+				lg.Warn("onekey.restart_failed", logx.Any("details", map[string]any{"error": err.Error()}))
+				showProblem("1Key was updated, but could not open again by itself. Please open it.")
+			}
+		}
+	}()
 	if svc == nil {
 		if err := noteWaiting(s.ri); err != nil {
 			lg.Warn("onekey.waiting_note_failed", logx.Any("details", map[string]any{"error": err.Error()}))
@@ -527,6 +590,7 @@ func cmdApp(ctx context.Context) error {
 	fmt.Fprintln(stdout, "1Key is open in its own window. It stays ready after you close the window; to end it, use Quit in Settings or its icon in the system tray.")
 	hideConsole()
 	go s.lockWhenIdle(ctx)
+	go s.ctl.WatchUpdates(ctx, updateLook)
 	// The passphrase is asked once: while 1Key is unlocked it goes on without
 	// its window, until the computer restarts, unless the user chose
 	// otherwise. A locked one has nothing to do and ends with its window.

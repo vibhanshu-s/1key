@@ -50,7 +50,10 @@ const usageDesktop = `The app (easiest):
 In a terminal:
 `
 
-const usageTerminal = `Agents over MCP:
+const usageTerminal = `The menu (easiest):
+  1key                   Open 1Key: arrow keys, one passphrase
+
+Agents over MCP:
   mcp                    The MCP server an agent starts to use what you saved
   allow [id]             Let a waiting agent use a key (asks for your passphrase)
   deny [id]              Refuse it
@@ -89,12 +92,15 @@ Everyday:
 
 ` + dataHelp + `
 1Key never sends anything anywhere except your agent's own requests to the
-key's provider. Run '1key <command> -h' for command options.
+key's provider. It asks its website for a new version only if you want that. Run '1key <command> -h' for command options.
 `
 
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
+
+// theirEnv is what onekey.CleanEnv took out. The user's own projects get it back.
+var theirEnv []string
 
 func run(args []string) int {
 	if len(args) == 0 {
@@ -115,13 +121,14 @@ func run(args []string) int {
 	var err error
 	// Before any secret is read. Not for exec: the program it starts would
 	// inherit the protection, and exec itself never holds a real key.
-	if cmd == "app" || cmd == "run" || cmd == "start" {
-		if err := prepareBrowserProtection(); err != nil {
+	if cmd == "app" || cmd == "run" || cmd == "start" || cmd == "mcp" {
+		if err := prepareBrowserProtection(); err != nil && cmd != "mcp" { // it only opens the app
 			fmt.Fprintln(stderr, "1key: could not prepare the browser window")
 			return 1
 		}
 	}
 	if cmd != "exec" && cmd != "pick-folder" { // that one holds no secret, and loads what other programs add to folder windows
+		theirEnv = onekey.CleanEnv()
 		protect := onekey.ProtectProcess
 		if cmd == "mcp" {
 			protect = onekey.ProtectMCP
@@ -130,10 +137,10 @@ func run(args []string) int {
 			fmt.Fprintln(stderr, "1key: "+err.Error())
 			return 1
 		}
-	}
-	if !desktop && cmd == "app" {
-		fmt.Fprintln(stderr, "1key: "+errNoWindow.Error())
-		return 1
+		if err := onekey.KeepForeignCodeOut(); err != nil {
+			fmt.Fprintln(stderr, "1key: "+err.Error())
+			return 1
+		}
 	}
 	if desktop && (cmd == "allow" || cmd == "deny") {
 		return unknownCommand(cmd) // the window asks
@@ -142,7 +149,9 @@ func run(args []string) int {
 	case "allow", "deny":
 		err = cmdAnswer(ctx, cmd, rest)
 	case "app":
-		if err = cmdApp(ctx); err != nil {
+		if !desktop {
+			err = cmdMenu(ctx)
+		} else if err = cmdApp(ctx); err != nil {
 			showProblem(redaction.Scrub(err.Error()))
 		}
 	case "window":
@@ -187,6 +196,9 @@ func run(args []string) int {
 		err = cmdDoctor(ctx, rest)
 	case "version", "--version":
 		fmt.Fprintln(stdout, "1key", onekey.Version)
+		if len(rest) > 0 && rest[0] != onekey.Version { // asked by an update: is it this one?
+			return 1
+		}
 	default:
 		return unknownCommand(cmd)
 	}

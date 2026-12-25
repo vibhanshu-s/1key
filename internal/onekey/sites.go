@@ -70,7 +70,7 @@ var knownAPIs = map[string]apiSite{
 	"stripe.com": {host: "api.stripe.com"}, "vercel.com": {host: "api.vercel.com"}, "notion.so": {host: "api.notion.com"}, "notion.com": {host: "api.notion.com"},
 	"x.ai": {host: "api.x.ai"}, "cohere.com": {host: "api.cohere.com"}, "perplexity.ai": {host: "api.perplexity.ai"}, "replicate.com": {host: "api.replicate.com"},
 	"cloudflare.com": {host: "api.cloudflare.com"}, "digitalocean.com": {host: "api.digitalocean.com"}, "resend.com": {host: "api.resend.com"},
-	"together.ai": {host: "api.together.xyz"}, "together.xyz": {host: "api.together.xyz"}, "fireworks.ai": {host: "api.fireworks.ai"}, "ai21.com": {host: "api.ai21.com"}, "voyageai.com": {host: "api.voyageai.com"},
+	"together.ai": {host: "api.together.ai"}, "together.xyz": {host: "api.together.ai"}, "fireworks.ai": {host: "api.fireworks.ai"}, "ai21.com": {host: "api.ai21.com"}, "voyageai.com": {host: "api.voyageai.com"},
 	"airtable.com": {host: "api.airtable.com"}, "asana.com": {host: "app.asana.com"}, "calendly.com": {host: "api.calendly.com"}, "cerebras.ai": {host: "api.cerebras.ai"}, "firecrawl.dev": {host: "api.firecrawl.dev"},
 	"gitlab.com": {host: "gitlab.com"}, "hubspot.com": {host: "api.hubapi.com"}, "jina.ai": {host: "api.jina.ai"}, "netlify.com": {host: "api.netlify.com"}, "paystack.com": {host: "api.paystack.co"},
 	"render.com": {host: "api.render.com"}, "sendgrid.com": {host: "api.sendgrid.com"}, "sentry.io": {host: "sentry.io"}, "slack.com": {host: "slack.com"}, "stability.ai": {host: "api.stability.ai"},

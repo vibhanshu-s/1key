@@ -183,8 +183,8 @@ func parseMarkdownTableAfterHeading(doc, heading string) ([][]string, error) {
 	return rows, nil
 }
 
-// The list of allowed connections exists, names exactly one destination that the
-// program itself contacts, and both files that may use the network.
+// The list of allowed connections exists, names exactly the two destinations that the
+// program itself contacts, and every file that may use the network.
 func TestEgressInventoryManifest_PRVR01(t *testing.T) {
 	root := moduleRoot(t)
 	manifestPath := filepath.Join(root, "docs", "EGRESS_INVENTORY.md")
@@ -197,14 +197,15 @@ func TestEgressInventoryManifest_PRVR01(t *testing.T) {
 		t.Error("egress inventory must say that there is no telemetry")
 	}
 
-	// 1Key v1: exactly one implemented destination, the allow-listed provider
-	// host of a key, off until the user's own agent calls the proxy.
+	// Exactly two: the allow-listed provider host of a key, off until the
+	// user's own agent calls the proxy, and 1Key's own website for updates, off
+	// until the user asks for them.
 	currentRows, err := parseMarkdownTableAfterHeading(doc, "## What 1Key connects to")
 	if err != nil {
 		t.Fatalf("parse current egress table: %v", err)
 	}
-	if len(currentRows) != 1 || len(currentRows[0]) < 5 {
-		t.Fatalf("current egress table must have exactly one 5-cell row (allow-listed provider host), got %v", currentRows)
+	if len(currentRows) != 2 || len(currentRows[0]) < 5 || len(currentRows[1]) < 5 {
+		t.Fatalf("current egress table must have exactly two 5-cell rows (allow-listed provider host, 1Key's website), got %v", currentRows)
 	}
 	row := strings.ToLower(strings.Join(currentRows[0], " | "))
 	for _, want := range []string{"allow-listed provider host", "443", "tls", "never any other key", "telemetry", "redirects are never followed"} {
@@ -214,6 +215,15 @@ func TestEgressInventoryManifest_PRVR01(t *testing.T) {
 	}
 	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(strings.Trim(currentRows[0][3], "*"))), "off") {
 		t.Errorf("current egress default must start with Off: %q", currentRows[0][3])
+	}
+	row = strings.ToLower(strings.Join(currentRows[1], " | "))
+	for _, want := range []string{"1key-app.vercel.app", "443", "tls", "nothing you saved", "not its version", "signature", "redirects are never followed"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the row for updates must state %q: %q", want, row)
+		}
+	}
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(strings.Trim(currentRows[1][3], "*"))), "off") {
+		t.Errorf("updates must start with Off: %q", currentRows[1][3])
 	}
 	for file := range allowedOutboundFiles {
 		if !strings.Contains(doc, file) {
@@ -257,6 +267,7 @@ var forbiddenNetworkPackages = map[string]bool{
 // and must actually contain primitives (so the allowance cannot go stale).
 var allowedOutboundFiles = map[string]string{
 	"internal/gateway/upstream.go": "upstream provider host (allow-listed per key, TLS, :443 only)",
+	"internal/onekey/updatenet.go": "1Key's own website, for updates the user asked for (one fixed host, TLS, :443 only)",
 	"internal/onekey/localnet.go":  "loopback control client and doctor self-reachability check (never leaves the machine)",
 }
 

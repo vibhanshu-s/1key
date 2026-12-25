@@ -120,9 +120,12 @@ type mcpServer struct {
 	cl    *onekey.Client
 	agent string
 	name  string
-	outMu sync.Mutex
-	calls sync.Map // request id -> cancel
-	out   io.Writer
+	// mayOpen: this may open 1Key when it is closed; opened: when it last did.
+	mayOpen bool
+	opened  time.Time
+	outMu   sync.Mutex
+	calls   sync.Map // request id -> cancel
+	out     io.Writer
 }
 
 func (m *mcpServer) send(v rpcMessage) {
@@ -161,11 +164,14 @@ func (m *mcpServer) connect(ctx context.Context, fresh bool) (*onekey.Client, st
 	}
 	ri, ok := onekey.ReadRunInfo(dir)
 	if !ok {
-		return nil, "", errClosed()
+		return nil, "", m.openClosed()
 	}
 	cl, err := onekey.NewClient(ri)
-	if err != nil || !cl.Ping(ctx) {
+	if err != nil {
 		return nil, "", errClosed()
+	}
+	if !cl.Ping(ctx) {
+		return nil, "", m.openClosed() // left by a crash
 	}
 	var r struct {
 		Agent string `json:"agent"`
@@ -354,7 +360,7 @@ func (m *mcpServer) handle(ctx context.Context, q rpcMessage) {
 }
 
 func serveMCP(ctx context.Context, in io.Reader, out io.Writer) error {
-	m := &mcpServer{out: out, name: "agent"}
+	m := &mcpServer{out: out, name: "agent", mayOpen: agentsMayOpen()}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	lines := make(chan []byte)

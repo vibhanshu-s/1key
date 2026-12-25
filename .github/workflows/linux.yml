@@ -1,0 +1,28 @@
+# Tests 1Key on real Linux computers, x64 and ARM64. It publishes nothing, has
+# no secrets, and may only read the code.
+name: Linux
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+      GOTOOLCHAIN: go1.27.5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: go vet ./... && go vet -tags onekey_e2e ./cmd/1key
+      # The parts that exist only on Linux, by name, so that none is skipped unseen.
+      - run: go test -v -count=1 ./internal/onekey -run 'MCPCallerCanBeIdentified|PrivateSocketFolder|XDGFolders|SettingsAreKept|EarlierFolder|Certificates|CleanEnv|CallerNamed'
+      - run: go test -v -count=1 -tags onekey_e2e ./cmd/1key -run 'MenuInTerminal|TerminalOnlyWithAgent|FreshMachine'
+      # As a normal user 1Key hides its sockets from this one (docs/LINUX.md).
+      - run: go test -count=1 -skip 'TestOneKeyNetworkSilence_PRVR01' ./...
+      - run: go test -c -o silence ./internal/egress && cd internal/egress && sudo env "PATH=$PATH" "GOTOOLCHAIN=$GOTOOLCHAIN" CGO_ENABLED=0 ../../silence -test.v -test.run 'TestOneKeyNetworkSilence_PRVR01'

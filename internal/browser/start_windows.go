@@ -3,12 +3,15 @@
 package browser
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -324,31 +327,116 @@ func spawn(exe string, args []string, inherit []windows.Handle, open, strict boo
 // StartConsole starts a program of the user in a console window of its own. It
 // is an ordinary program: it does not inherit 1Key's protection, which would
 // break what it starts, and it goes on when 1Key ends.
-func StartConsole(exe string, args []string, dir, title string, hidden bool) error {
+func StartConsole(exe string, args []string, dir, title string, hidden bool, more []string) error {
+	flags := uint32(windows.CREATE_NEW_CONSOLE)
+	if hidden {
+		flags = windows.CREATE_NO_WINDOW
+	}
+	// It gets our variables and more, as from any terminal.
+	env, err := block(append(os.Environ(), more...))
+	if err != nil {
+		return err
+	}
+	h, err := startPlain(exe, args, dir, title, flags|windows.CREATE_UNICODE_ENVIRONMENT, env)
+	if err != nil {
+		return err
+	}
+	return windows.CloseHandle(h)
+}
+
+// block is an environment as Windows wants it. The last of two values counts.
+func block(kvs []string) (*uint16, error) {
+	vars := map[string]string{}
+	for _, kv := range kvs {
+		if name, _, ok := strings.Cut(kv, "="); ok && name != "" {
+			vars[strings.ToUpper(name)] = kv
+		}
+	}
+	var env []uint16
+	for _, n := range slices.Sorted(maps.Keys(vars)) {
+		v, err := windows.UTF16FromString(vars[n])
+		if err != nil {
+			return nil, err
+		}
+		env = append(env, v...)
+	}
+	env = append(env, 0)
+	return &env[0], nil
+}
+
+// StartApp starts 1Key's window app so that it lives on when this program and
+// whoever started it end. An agent may have been given only some of the user's
+// variables, or run in a job that ends all of its programs with it.
+func StartApp(exe string) error {
+	env, err := block(append(childEnv(), os.Environ()...)) // ours count, where both have one
+	if err != nil {
+		return err
+	}
+	const flags = windows.CREATE_NO_WINDOW | windows.CREATE_UNICODE_ENVIRONMENT
+	h, err := startPlain(exe, []string{"app"}, filepath.Dir(exe), "1Key", flags|windows.CREATE_BREAKAWAY_FROM_JOB, env)
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) { // that job does not let its programs go
+		h, err = startPlain(exe, []string{"app"}, filepath.Dir(exe), "1Key", flags, env)
+	}
+	if err != nil {
+		return err
+	}
+	return windows.CloseHandle(h)
+}
+
+// RunHidden runs a program without a window and waits for it. It returns nil if
+// the program ended well.
+func RunHidden(ctx context.Context, exe string, args ...string) error {
+	h, err := startPlain(exe, args, filepath.Dir(exe), "1Key", windows.CREATE_NO_WINDOW, nil)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(h)
+	for {
+		ev, err := windows.WaitForSingleObject(h, 50)
+		if err != nil {
+			return err
+		}
+		if ev == windows.WAIT_OBJECT_0 {
+			break
+		}
+		if ctx.Err() != nil {
+			_ = windows.TerminateProcess(h, 1)
+			_, _ = windows.WaitForSingleObject(h, 5000)
+			return ctx.Err()
+		}
+	}
+	var code uint32
+	if err := windows.GetExitCodeProcess(h, &code); err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("it ended with %d", code)
+	}
+	return nil
+}
+
+// startPlain starts a program without 1Key's protection, and passes no handle
+// on: an agent's pipes must not stay open with what it starts.
+func startPlain(exe string, args []string, dir, title string, flags uint32, env *uint16) (windows.Handle, error) {
 	app, err1 := windows.UTF16PtrFromString(exe)
 	line, err2 := windows.UTF16PtrFromString(windows.ComposeCommandLine(append([]string{exe}, args...)))
 	at, err3 := windows.UTF16PtrFromString(dir)
 	name, err4 := windows.UTF16PtrFromString(title)
 	if err := errors.Join(err1, err2, err3, err4); err != nil {
-		return err
+		return 0, err
 	}
 	si := windows.StartupInfo{Title: name}
 	si.Cb = uint32(unsafe.Sizeof(si))
 	if TestDesktop != "" {
 		var err error
 		if si.Desktop, err = windows.UTF16PtrFromString(TestDesktop); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	flags := uint32(windows.CREATE_NEW_CONSOLE)
-	if hidden {
-		flags = windows.CREATE_NO_WINDOW
-	}
 	var pi windows.ProcessInformation
-	// No environment is given: it gets ours, as from any terminal.
-	if err := windows.CreateProcessAsUser(childToken, app, line, nil, nil, false, flags, nil, at, &si, &pi); err != nil {
-		return err
+	if err := windows.CreateProcessAsUser(childToken, app, line, nil, nil, false, flags, env, at, &si, &pi); err != nil {
+		return 0, err
 	}
 	_ = windows.CloseHandle(pi.Thread)
-	return windows.CloseHandle(pi.Process)
+	return pi.Process, nil
 }

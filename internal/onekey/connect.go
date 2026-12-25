@@ -8,6 +8,7 @@ package onekey
 
 import (
 	"bytes"
+	"debug/buildinfo"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -157,9 +159,10 @@ func ConnectAgent(home, exe, id string, on bool) error {
 }
 
 // RepairAgents points the entries of agents that were connected before to exe,
-// if the file they start is gone, or is self, the file that is running now and
-// may be moved any day. Otherwise the agent could no longer start 1Key. An
-// entry with another file that is still there may be meant so and stays.
+// if the file they start is gone, or is a downloaded 1Key (self, which is
+// running now, or an earlier one), which may be moved or deleted any day.
+// Otherwise the agent could no longer start 1Key. An entry with another program
+// that is still there may be meant so and stays.
 func RepairAgents(home, exe, self string) error {
 	var errs []error
 	for _, k := range agentKinds(runtime.GOOS) {
@@ -170,16 +173,24 @@ func RepairAgents(home, exe, self string) error {
 	return errors.Join(errs...)
 }
 
-// repoint changes only the path in 1Key's entry, and nothing when in doubt.
+// repoint changes only the path in 1Key's entries, and nothing when in doubt.
 func repoint(src []byte, k agentKind, exe, self string) []byte {
-	from, to, cmd := ownEntry(src, k)
-	if len(cmd) != 2 || cmd[1] != "mcp" || !filepath.IsAbs(cmd[0]) || !filepath.IsAbs(exe) {
+	all := ownEntries(src, k)
+	for i := len(all) - 1; i >= 0; i-- { // from the end: the places before it stay right
+		src = repointOne(src, all[i], exe, self)
+	}
+	return src
+}
+
+func repointOne(src []byte, own ownEntry, exe, self string) []byte {
+	from, to, cmd := own.from, own.to, own.cmd
+	if len(cmd) != 2 || cmd[1] != "mcp" || !filepath.IsAbs(cmd[0]) || !filepath.IsAbs(exe) || strings.EqualFold(filepath.Clean(cmd[0]), filepath.Clean(exe)) {
 		return src
 	}
 	if strings.HasPrefix(filepath.ToSlash(cmd[0]), "//") {
 		return src // looking there would call another computer
 	}
-	if _, err := os.Stat(cmd[0]); !errors.Is(err, fs.ErrNotExist) && !strings.EqualFold(filepath.Clean(cmd[0]), filepath.Clean(self)) {
+	if _, err := os.Stat(cmd[0]); !errors.Is(err, fs.ErrNotExist) && !strings.EqualFold(filepath.Clean(cmd[0]), filepath.Clean(self)) && !IsOneKey(cmd[0]) {
 		return src
 	}
 	old := plainJSON(cmd[0])
@@ -190,30 +201,55 @@ func repoint(src []byte, k agentKind, exe, self string) []byte {
 	return splice(src, from+at, from+at+len(old), string(plainJSON(exe)))
 }
 
-// ownEntry finds 1Key's entry and the command in it. The command is empty if
-// there is no entry, or one that is turned off or not understood.
-func ownEntry(src []byte, k agentKind) (from, to int, cmd []string) {
+// IsOneKey reports whether a file is the 1Key program, of any version.
+func IsOneKey(path string) bool {
+	in, err := buildinfo.ReadFile(path)
+	return err == nil && in.Path == "1api.local/core/cmd/1key"
+}
+
+// ownEntry is an entry of 1Key in a settings file. The command is empty if the
+// entry is turned off or not understood.
+type ownEntry struct {
+	from, to int
+	cmd      []string
+}
+
+// ownEntries finds 1Key's entries, in the order of the file. Claude Code also
+// keeps servers for single projects in its settings: `claude mcp add` puts them
+// there unless told otherwise.
+func ownEntries(src []byte, k agentKind) []ownEntry {
 	if k.id == "codex" {
 		from, to, ok := tomlFind(src)
 		if !ok || from < 0 {
-			return 0, 0, nil
+			return nil
 		}
-		return from, to, tomlCommand(src[from:to])
+		return []ownEntry{{from, to, tomlCommand(src[from:to])}}
 	}
 	if !json.Valid(src) {
-		return 0, 0, nil
+		return nil
+	}
+	var out []ownEntry
+	within := func(top []jsonMember) {
+		sec, _ := findMember(top, k.section)
+		if sec == nil {
+			return
+		}
+		list, _, _ := jsonMembers(src, sec.value)
+		if own, _ := findMember(list, connectName); own != nil {
+			out = append(out, ownEntry{own.value, own.stop, jsonCommand(src[own.value:own.stop])})
+		}
 	}
 	top, _, _ := jsonMembers(src, 0)
-	sec, _ := findMember(top, k.section)
-	if sec == nil {
-		return 0, 0, nil
+	within(top)
+	if projects, _ := findMember(top, "projects"); k.id == "claude" && projects != nil {
+		list, _, _ := jsonMembers(src, projects.value)
+		for _, p := range list {
+			in, _, _ := jsonMembers(src, p.value)
+			within(in)
+		}
 	}
-	list, _, _ := jsonMembers(src, sec.value)
-	own, _ := findMember(list, connectName)
-	if own == nil {
-		return 0, 0, nil
-	}
-	return own.value, own.stop, jsonCommand(src[own.value:own.stop])
+	slices.SortFunc(out, func(a, b ownEntry) int { return a.from - b.from })
+	return out
 }
 
 // changeAgentFile replaces an agent's settings file by what change makes of it.

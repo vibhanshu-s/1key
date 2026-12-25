@@ -34,6 +34,17 @@ func assertMemoryProtected(t *testing.T, pid int) {
 	} else {
 		windows.CloseHandle(h)
 	}
+	// Only code signed by Microsoft may come in.
+	if h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION, false, uint32(pid)); err != nil {
+		t.Error(err)
+	} else {
+		var flags uint32
+		r, _, err := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessMitigationPolicy").Call(uintptr(h), 8, uintptr(unsafe.Pointer(&flags)), 4)
+		if r == 0 || flags&1 == 0 {
+			t.Errorf("another program can bring its own code in: %x %v", flags, err)
+		}
+		windows.CloseHandle(h)
+	}
 	// The security token could otherwise be used to loosen future threads.
 	ph, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {

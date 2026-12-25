@@ -13,6 +13,7 @@ import (
 
 	"1api.local/core/internal/browser"
 	"1api.local/core/internal/gateway"
+	"1api.local/core/internal/onekey"
 )
 
 const e2eBuild = true
@@ -25,6 +26,9 @@ func init() {
 }
 
 const idleCheck = 200 * time.Millisecond
+
+// updateLook is how often 1Key looks whether a day has passed.
+const updateLook = 200 * time.Millisecond
 
 // idleLimit makes a minute last a second.
 func idleLimit(d time.Duration) time.Duration { return d / 60 }
@@ -74,7 +78,37 @@ func applyBrowserHooks(o *browser.Options) {
 // headless: no console windows on the screen of whoever runs the tests.
 func headless() bool { return os.Getenv("ONEKEY_E2E_HEADLESS") != "" }
 
+// The tests never touch the clipboard of whoever runs them: a file stands in.
+func copyPrivately(text string, _ time.Duration) error {
+	return os.WriteFile(os.Getenv("ONEKEY_E2E_CLIPBOARD"), []byte(text), 0o600)
+}
+
+func clipboardHolds(text string, clear bool) (bool, error) {
+	b, err := os.ReadFile(os.Getenv("ONEKEY_E2E_CLIPBOARD"))
+	holds := err == nil && string(b) == text
+	if holds && clear {
+		_ = os.Remove(os.Getenv("ONEKEY_E2E_CLIPBOARD"))
+	}
+	return holds, nil
+}
+
 func applyWindowHooks(o *browser.Options) { o.Headless = os.Getenv("ONEKEY_E2E_HEADLESS") != "" }
+
+// agentsMayOpen: only a test that is about it lets agents open the app.
+func agentsMayOpen() bool { return os.Getenv("ONEKEY_E2E_MCP_OPENS") != "" }
+
+// userAgrees: no question on the screen of whoever runs the tests.
+func userAgrees(string) bool { return os.Getenv("ONEKEY_E2E_AGREE") != "" }
+
+// updateKey: tests sign their own updates.
+func updateKey() string { return os.Getenv("ONEKEY_E2E_UPDATE_KEY") }
+
+// applyUpdateHooks makes the mock upstream 1Key's website.
+func applyUpdateHooks(u *onekey.Updater) {
+	o := gateway.ProxyOptions{}
+	applyTestHooks(&o)
+	u.Roots, u.Dial = o.RootCAs, func(string) string { return mockAddr() }
+}
 
 // noteTestLink gives the tests a second page of their own.
 func noteTestLink(link func() string) {

@@ -1,14 +1,15 @@
 # Every connection 1Key makes
 
-There is no telemetry, update check, crash report, account or licence call, and
-no setting that turns one on. A connection that is not on this page does not
-belong in the program.
+There is no telemetry, crash report, account or licence call, and no setting that
+turns one on. 1Key looks for updates only if you ask it to. A connection that is
+not on this page does not belong in the program.
 
 ## What 1Key connects to
 
 | Where | When | What is sent | Default | Code |
 |---|---|---|---|---|
 | The allow-listed provider host of one key (`api.openai.com`, `api.anthropic.com`, `generativelanguage.googleapis.com`, `openrouter.ai`, or the host you saved), HTTPS port 443 only | An agent or program you allowed makes a request, while 1Key is unlocked | That request, and that key in one place, over TLS with the certificate checked. Never any other key, the activity log, placeholders or telemetry | **Off** until you save a key and allow its use. Proxy settings of the system are ignored; redirects are never followed | `internal/gateway/upstream.go`, which refuses every address except the key's own host on port 443 |
+| 1Key's own website, `1key-app.vercel.app`, HTTPS port 443 only | You press "Check now" or "Update". Once a day while 1Key is unlocked, if you turned that on | A plain request for one file (`downloads/update-<system>.json`, or the new program), over TLS with the certificate checked. Nothing you saved, no number that stands for you, not its version. Like any website, it sees your internet address. What it answers counts only with the maker's signature | **Off** until you ask. 1Key asks once whether it may look daily. Proxy settings of the system are ignored; redirects are never followed | `internal/onekey/updatenet.go`, which refuses every other address |
 
 ## Browser windows
 
@@ -30,12 +31,14 @@ command line talking to the running 1Key on 127.0.0.1, and `1key doctor` checkin
 that 1Key can **not** be reached on the computer's other addresses.
 
 1Key listens on 127.0.0.1 only: the proxy (port 4777, can be changed) and the
-control address (a random port).
+control address (a random port). On Linux the command line and `1key mcp` use a
+socket in a private folder instead (`internal/onekey/private_linux.go`); it is a file,
+not a network address.
 
 ## How this is checked
 
 * `TestProductionCodeHasNoOutboundNetworkPrimitives` reads all program code and
-  fails if anything outside the two files above can open a connection.
+  fails if anything outside the three files above can open a connection.
 * `TestOneKeyNetworkSilence_PRVR01` watches the sockets of a running 1Key.
 * `TestSocketCaptureDetectsUnexpectedEgress` shows that this watching notices a
   real connection.

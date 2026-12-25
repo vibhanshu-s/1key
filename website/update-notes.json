@@ -1,0 +1,13 @@
+{
+  "version": "0.1.6",
+  "notes": [
+    "1Key can update itself from its window.",
+    "If 1Key is closed, a connected agent opens its window instead of failing.",
+    "More agents keep working after the 1Key file is moved or deleted.",
+    "Other programs can no longer choose which certificates 1Key trusts, or load their code into it.",
+    "Copied backup codes stay out of the clipboard history."
+  ],
+  "linux": [
+    "First version for Linux."
+  ]
+}

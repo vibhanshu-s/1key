@@ -9,19 +9,22 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 )
 
-const copyOld = "1key-old-"
+const (
+	copyOld  = "1key-old-"
+	copyNote = "update.json" // the signed note of an update, beside the copy
+)
 
 // KeepCopy makes the copy in dir the same as self, the program that is
 // running, and returns its path. Whatever else is there, an earlier or later
 // version or something that is not 1Key at all, is replaced: the user has just
 // chosen to start self, and nothing says who made the other.
 func KeepCopy(dir, self string) (string, error) {
-	to := filepath.Join(dir, "1key")
-	if runtime.GOOS == "windows" {
-		to += ".exe"
+	to := filepath.Join(dir, "1key"+exeEnding)
+	old, _ := filepath.Glob(filepath.Join(dir, copyOld+"*"))
+	for _, f := range old {
+		_ = os.Remove(f) // one that an agent still runs goes next time
 	}
 	if a, err := os.Stat(self); err == nil {
 		if b, err := os.Stat(to); err == nil && os.SameFile(a, b) {
@@ -31,10 +34,6 @@ func KeepCopy(dir, self string) (string, error) {
 	body, err := os.ReadFile(self)
 	if err != nil {
 		return "", errors.New("could not read 1Key's own file")
-	}
-	old, _ := filepath.Glob(filepath.Join(dir, copyOld+"*"))
-	for _, f := range old {
-		_ = os.Remove(f) // one that an agent still runs goes next time
 	}
 	if have, err := os.ReadFile(to); err == nil && bytes.Equal(have, body) {
 		return to, nil

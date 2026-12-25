@@ -85,12 +85,21 @@
     return e;
   }
   const show = (e, on) => e.classList.toggle("hidden", !on);
-  function toast(msg, bad) {
+  function toast(msg, bad, more) {
     const t = $("#toast");
     t.textContent = msg;
+    if (more) t.append(" ", more);
     t.className = "toast" + (bad ? " err" : "");
     clearTimeout(toast.t);
-    toast.t = setTimeout(() => show(t, false), bad ? 9000 : 4500);
+    toast.t = setTimeout(() => show(t, false), more ? 20000 : bad ? 9000 : 4500);
+  }
+  // Something just saved here is often still in the clipboard, where other programs can read it.
+  async function saved(msg, secret) {
+    toast(msg);
+    if (!secret || !(await api("POST", "clipboard/holds", { text: secret }).catch(() => ({}))).holds) return;
+    const b = el("button", { type: "button", id: "clip-clear" }, "Clear the clipboard");
+    b.addEventListener("click", () => attempt(async () => { await api("POST", "clipboard/clear", { text: secret }); toast("The clipboard is empty."); }));
+    toast(msg + " It is still in your clipboard.", false, b);
   }
   const attempt = f => f().catch(e => toast(e.message, true));
   const when = t => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return today ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
@@ -212,7 +221,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     savedCodes();
   });
-  $("#codes-copy").addEventListener("click", () => attempt(async () => { if (codes) { await navigator.clipboard.writeText(codes.join("\n")); savedCodes(); $("#codes-copy").textContent = "Copied"; } }));
+  $("#codes-copy").addEventListener("click", () => attempt(async () => { if (codes) { await api("POST", "clipboard/copy", { text: codes.join("\n") }); savedCodes(); $("#codes-copy").textContent = "Copied for a minute"; } }));
   onSubmit($("#codes-form"), async () => { const box = $("#codes"); codes = null; box.style.height = box.offsetHeight + "px"; box.replaceChildren(); $("#codes-copy").textContent = "Copy"; await enter(); });
   onSubmit($("#recover-form"), async (v, form) => {
     if (!v.code.trim()) throw new Error("Enter one of your backup codes.");
@@ -281,6 +290,7 @@
     if (first) return gate(s.damaged ? "trouble" : s.setup ? "setup" : "open");
     if (isOpen && !s.open) return gate("open");
     if (!s.open) return;
+    drawUpdate();
     const c = $("#agent-count");
     c.textContent = s.agents.length;
     show(c, s.agents.length > 0);
@@ -506,7 +516,7 @@
         username: auth === "basic" ? f("keyuser").value.trim() : "" });
     }
     addDlg.close();
-    toast(name + " is saved.");
+    saved(name + " is saved.", kind === "login" ? v.password : v.secret);
     await loadItems();
     const li = $$("#items .item").find(x => x.dataset.name === name);
     if (li) { li.classList.add("fresh"); li.addEventListener("animationend", () => li.classList.remove("fresh"), { once: true }); }
@@ -537,7 +547,7 @@
     if (k.kind === "login") await api("POST", "logins/" + at + "/edit", { host: k.upstream_host, email: v.email, username: v.username, password: v.password });
     else await api("POST", "keys/" + at + "/rotate", { host: k.upstream_host, secret: v.secret, username: editAuth.value === "basic" ? v.keyuser : "", auth: k.provider === "custom" ? methodOf(editForm) : "" });
     $("#dlg-edit").close();
-    toast(k.name + " is updated.");
+    saved(k.name + " is updated.", k.kind === "login" ? v.password : v.secret);
     await loadItems();
   });
   const erase = k => sure("Remove " + k.name + "?", "1Key erases it and agents can't use it any more. This can't be undone. Your account at " + k.upstream_host + " stays as it is.",
@@ -558,7 +568,9 @@
     if (!isOpen) return;
     items = now;
     drawItems();
-    show($("#no-backup"), items.some(k => k.status === "active") && !madeAt(set));
+    const some = items.some(k => k.status === "active");
+    show($("#no-backup"), some && !madeAt(set));
+    show($("#update-ask"), some && !!madeAt(set) && set.can_update && !set.updates); // one note at a time
   }
   function drawItems() {
     const q = $("#search").value.trim().toLowerCase();
@@ -703,6 +715,7 @@
     proxy_call: d => d.reason === "wrong_process" ? ["Another program tried to use a project's key", "Stopped: 1Key did not start it"] : [d.key + " was used by " + String(d.project || "a program").replace(/^(agent|run):/, ""), (d.outcome === "allowed" ? "Answer " + d.status : "Stopped: " + (d.reason === "upstream_unreachable" ? "the website could not be reached" : String(d.reason).replace(/_/g, " ")))],
     placeholder_issued: d => ["Access to " + d.key + " was given to a project", d.project], placeholder_revoked: d => ["A project's access was ended"], run_started: d => [d.label + " was started with " + d.keys], run_ended: d => ["Access of a started program ended", d.reason],
     codes_made: d => ["Backup codes were made"], code_used: d => ["1Key was opened with a backup code"], client_on: d => ["1Key was added to an agent's settings", d.client], client_off: d => ["1Key was taken out of an agent's settings", d.client],
+    update_checked: d => ["1Key looked for a new version", d.host], update_fetched: d => ["1Key asked for the new version", d.host], update_installed: d => ["1Key " + d.version + " was installed", "before: " + d.from],
     backup_made: d => ["A backup was made", d.file], restored: d => ["1Key was restored from a backup", "made " + when(d.made)], passphrase_changed: d => ["The passphrase was changed"], tables_upgraded: d => ["What an early 1Key saved was brought up to date"], auto_locked: d => ["1Key locked itself", "not used for " + d.minutes + " minutes"],
     passphrase_failed: d => ["Wrong passphrase entered", d.failures + (d.failures === 1 ? " time" : " times")],
   };
@@ -715,7 +728,7 @@
     for (const e of rows) {
       const d = e.details || {};
       // A request has its website from the moment something may have been sent.
-      if (e.event !== "signed_in" && !(e.event === "proxy_call" && (d.host || d.outcome === "allowed"))) continue;
+      if (!["signed_in", "update_checked", "update_fetched"].includes(e.event) && !(e.event === "proxy_call" && (d.host || d.outcome === "allowed"))) continue;
       for (const to of [d.host || hosts.get(d.key) || d.key, ...(d.at ? [d.at] : [])]) {
         const was = sent.get(to);
         sent.set(to, { n: (was ? was.n : 0) + 1, at: was ? was.at : e.timestamp });
@@ -767,6 +780,10 @@
     if (![...pick.options].some(o => o.value === at)) pick.append(el("option", { value: at }, "After " + at + " minutes"));
     pick.value = at;
     $("#about").replaceChildren(...[["Version", s.version], ["Your data", s.status.data_dir], ["Protection", s.status.protection], ...(windowIs.has("own") ? [["This window", aboutWindow]] : [])].flatMap(([a, b]) => [el("dt", {}, a), el("dd", {}, b)]));
+    show($("#updates"), c.can_update);
+    $("#update-text").textContent = "You have 1Key " + s.version + ". " + (c.updates === "on" ? "It asks its own website for a new version once a day." : "It looks for a new version only when you press the button.") + " Nothing you saved is sent; like any website, it sees your internet address.";
+    $("#update-daily").textContent = c.updates === "on" ? "Turn off" : "Check daily";
+    $("#update-daily").dataset.to = c.updates === "on" ? "off" : "on";
     const n = window.Notification ? Notification.permission : "denied";
     $("#notify-btn").textContent = n === "granted" ? "On" : "Turn on";
     $("#notify-btn").disabled = n === "granted";
@@ -776,6 +793,37 @@
     const r = await api("POST", "codes", { passphrase: v.passphrase });
     drawCodes(r.codes);
   });
+  // ---- updates ----
+
+  function drawUpdate() {
+    const u = state && state.update;
+    show($("#update-ready"), !!u);
+    if (!u) return;
+    $("#update-ready-text").textContent = u.busy ? "Downloading 1Key " + u.version + ". Then 1Key closes and opens again." : (u.failed ? "1Key " + u.version + " was not installed: " + u.failed + "." : "1Key " + u.version + " is ready. You have " + state.version + ".");
+    $("#update-btn").textContent = u.failed ? "Try again" : "Update";
+    show($("#update-btn"), !u.busy);
+  }
+  $("#update-btn").addEventListener("click", () => {
+    const u = state.update;
+    if (u) sure("Update to 1Key " + u.version + "?", (u.notes || []).map(n => "\u2022 " + n).join("\n") + "\n\n1Key downloads it, closes and opens again. You then enter your passphrase. Agents and projects that are using 1Key are interrupted. What you saved stays.",
+      "Update", async () => { await api("POST", "updates/install", {}); await poll(); }, true);
+  });
+  const updates = async (what, say) => {
+    const r = await api("POST", "updates/" + what, {});
+    await poll();
+    if (say) toast(say(r));
+    if (page === "settings") await loadSettings();
+    show($("#update-ask"), false);
+  };
+  const newest = r => r.update ? "1Key " + r.update.version + " is ready." : "You have the newest version.";
+  $("#update-yes").addEventListener("click", () => attempt(() => updates("on", () => "1Key will tell you. You can change this in Settings.")));
+  $("#update-no").addEventListener("click", () => attempt(() => updates("off", () => "1Key will not look. You can check in Settings any time.")));
+  $("#update-daily").addEventListener("click", e => attempt(() => updates(e.target.dataset.to)));
+  $("#update-check").addEventListener("click", async e => {
+    e.target.disabled = true;
+    try { await updates("check", newest); } catch (x) { toast(x.message, true); } finally { e.target.disabled = false; }
+  });
+
   $("#quit-btn").addEventListener("click", () => sure("Quit 1Key?", "Agents can't use anything until you open it and enter your passphrase again.", "Quit", async () => { await api("POST", "quit"); }));
   $("#notify-btn").addEventListener("click", () => attempt(async () => {
     if (!window.Notification || await Notification.requestPermission() !== "granted") throw new Error("Notifications are blocked for this window.");

@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // Supported reports whether this OS can bind keys to processes.
@@ -15,7 +17,7 @@ const Supported = true
 const tieIsReuse = true
 
 var (
-	iphlpapi            = syscall.NewLazyDLL("iphlpapi.dll")
+	iphlpapi            = windows.NewLazySystemDLL("iphlpapi.dll")
 	getExtendedTcpTable = iphlpapi.NewProc("GetExtendedTcpTable")
 )
 

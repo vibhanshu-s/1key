@@ -13,7 +13,7 @@ use; `1key exec` returns the exit code of the program it started.
 | Start | `init`, `run`, `add`, `use` |
 | One program only | `exec -- <program>` (`--ask --key <name>`: asks in the window), `wrap` |
 | Everyday | `list`, `rotate`, `revoke`, `remove`, `lock`, `unlock`, `status`, `audit`, `dashboard`, `doctor`, `port`, `version` |
-| Linux builds only | `allow`, `deny` |
+| Linux | `1key` alone opens the menu. For a second terminal: `allow`, `deny` |
 
 ## Tools for agents (MCP over standard input and output)
 

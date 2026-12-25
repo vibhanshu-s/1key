@@ -58,14 +58,15 @@ passphrase. On a new computer, start 1Key and choose **I have a backup**. You
 can change your passphrase in Settings; older backups keep the old one. Backup
 codes are not in the backup file: it needs the passphrase.
 
-**Nothing is sent anywhere** by 1Key itself: no account, updates or statistics.
-It connects only to websites you saved, when an agent or project you allowed uses them. The
+**No account, no statistics.** 1Key connects only to websites you saved, when an agent or
+project you allowed uses them, and to its own website for updates, if you want that. The
 **Activity** page lists each website it connected to. (A website opened for a
 sign-in can load parts from other sites, as in any browser.)
 
-Needs 64-bit Windows and Chrome, Edge or Brave for its window. **Only Windows is
-released.** The code also builds for Linux (terminal only, see
-[docs/LINUX.md](docs/LINUX.md)) and macOS, but nobody has run those.
+**Windows:** 64-bit, with Chrome, Edge or Brave for its window. **Linux:** 64-bit PC or
+ARM64; type `1key` in a terminal for a menu with the same functions, except that it
+cannot sign in to websites ([docs/LINUX.md](docs/LINUX.md)). The code also builds for
+macOS, but nobody has run that.
 
 ## What an agent can do
 
@@ -237,15 +238,36 @@ the key's slot (or in `Authorization: Bearer`) to that base URL.
 
 ## Install
 
-Get `1key-v0.1.5-windows-amd64.exe` from the
+**Windows.** Get `1key-v0.1.6-windows-amd64.exe` from the
 [releases page](https://github.com/vibhanshu-s/1key/releases/latest). There is no
 installer. For the terminal, rename it to `1key.exe` and put it on your PATH.
+
+**Linux.** Get `1key-v0.1.6-linux-amd64` (ARM computers: `linux-arm64`) from the same page. It
+offers to install itself as the command `1key`:
+
+```sh
+chmod +x 1key-v0.1.6-linux-amd64
+./1key-v0.1.6-linux-amd64
+```
+
+**Update.** When 1Key says that a new version is ready, press **Update**. It downloads
+it, closes and opens again, and you enter your passphrase. **Check now** in Settings looks
+at once; 1Key looks daily only if you say yes when it asks. It installs only what
+its maker has signed. Up to v0.1.5, 1Key could not do this: download the new file once by hand,
+open it, and answer **Yes** when it asks whether to close the older 1Key.
+
+**You can move or delete the downloaded file.** On Windows, 1Key keeps a copy in
+`%LOCALAPPDATA%\Programs\1Key`, which connected agents start, and which opens 1Key's window
+when an agent needs it. An older downloaded file opens that copy if it is newer. To go back to an
+older version, delete that folder first.
 
 **Check the download.** In PowerShell, in the folder of the file:
 
 ```powershell
-Get-FileHash .\1key-v0.1.5-windows-amd64.exe -Algorithm SHA256
+Get-FileHash .\1key-v0.1.6-windows-amd64.exe -Algorithm SHA256
 ```
+
+On Linux: `sha256sum 1key-*`.
 
 The result must be the value in `SHA256SUMS` on the releases page. This shows
 that the file arrived whole. It does not prove who made it: 1Key has no paid
@@ -395,7 +417,7 @@ It does not make a malicious program running as you harmless.
 Supported on Windows and Linux; on other systems `1key exec` refuses to
 start (use `1key use`).
 
-## Honest limitations of v0.1.5
+## Honest limitations of v0.1.6
 
 * Single user, single machine: **no teams, no remote/server mode.**
 * Policies are only: a host allow-list per key, virtual keys that always expire,
@@ -439,8 +461,8 @@ sh scripts/check.sh
 
 Both build, vet and test on this computer, then build and vet for windows/amd64,
 linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64. The second part only
-compiles. On Linux and macOS no test has been run: Linux OFD file locks and
-Unix permission tests are NOT RUN. Details: [docs/TESTING.md](docs/TESTING.md) and
+compiles. On Linux and macOS no test has been run from here: Linux OFD file locks and
+Unix permission tests are NOT RUN. `.github/workflows/linux.yml` runs them on real Linux after a push. Details: [docs/TESTING.md](docs/TESTING.md) and
 [docs/CROSS_PLATFORM_CHECKS.md](docs/CROSS_PLATFORM_CHECKS.md).
 
 One rule is checked by a test: `internal/gateway`, which talks to the internet,

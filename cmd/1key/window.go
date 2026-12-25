@@ -112,6 +112,7 @@ func (a *appWindow) asked(event string) {
 			svc.Lock()
 		}
 	case frame.Quit:
+		noteQuit()
 		a.srv.quit()
 	case frame.Closed, frame.Lost:
 		a.mu.Lock()

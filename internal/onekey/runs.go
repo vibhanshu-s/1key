@@ -20,6 +20,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"sort"
@@ -73,12 +74,31 @@ func peerAddrs(p gateway.Peer) (netip.AddrPort, netip.AddrPort, error) {
 	return c, s, nil
 }
 
-func (osBinder) Owner(p gateway.Peer) (procpeer.Proc, error) {
+// processAddr is the remote address of a connection whose other end the system
+// has named (private_linux.go). TCP addresses never look like it.
+type processAddr procpeer.Proc
+
+func (processAddr) Network() string  { return "process" }
+func (a processAddr) String() string { return fmt.Sprintf("process:%d:%d", a.PID, a.Start) }
+
+// callerPID returns the process at the other end of p.
+func callerPID(p gateway.Peer) (int, error) {
+	if strings.HasPrefix(p.Remote, "process:") {
+		var a processAddr
+		if n, err := fmt.Sscanf(p.Remote, "process:%d:%d", &a.PID, &a.Start); n != 2 || err != nil || !procpeer.Alive(procpeer.Proc(a)) {
+			return 0, procpeer.ErrNotFound
+		}
+		return a.PID, nil
+	}
 	c, s, err := peerAddrs(p)
 	if err != nil {
-		return procpeer.Proc{}, err
+		return 0, err
 	}
-	pid, err := procpeer.OwnerOf(c, s)
+	return procpeer.OwnerOf(c, s)
+}
+
+func (osBinder) Owner(p gateway.Peer) (procpeer.Proc, error) {
+	pid, err := callerPID(p)
 	if err != nil {
 		return procpeer.Proc{}, err
 	}
@@ -86,11 +106,7 @@ func (osBinder) Owner(p gateway.Peer) (procpeer.Proc, error) {
 }
 
 func (osBinder) Allowed(p gateway.Peer, root procpeer.Proc) error {
-	c, s, err := peerAddrs(p)
-	if err != nil {
-		return err
-	}
-	pid, err := procpeer.OwnerOf(c, s)
+	pid, err := callerPID(p)
 	if err != nil {
 		return err
 	}

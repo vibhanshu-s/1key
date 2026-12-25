@@ -233,10 +233,11 @@ Source Sans 3 is Adobe's open typeface for screens. Its letters stay apart at sm
 
 Website:
 
-- **Display** (640, clamp(2.7rem, 6.3vw, 5.5rem), 1.06): the opening line only. On phones clamp(1.9rem, 10vw, 3rem).
-- **Statement** (640, clamp(2rem, 4.2vw, 3.5rem), 1.12): the sentence under the preview, and the download heading.
+- **Display** (640, clamp(2.6rem, 5.2vw, 5.25rem), 1.06): the opening line only.
+- **Statement** (640, clamp(2.4rem, 6vw, 5.75rem), 1.02): the opening of a chapter: API keys, the video, Windows, Linux and the download.
+- **Beat** (640, clamp(2rem, 3.7vw, 3.5rem), 1.08): the steps of the request, protection and limits.
 - **Headline** (640, clamp(1.9rem, 3.2vw, 2.75rem), 1.14): section headings.
-- **Step** (640, clamp(1.6rem, 2.3vw, 1.875rem), 1.2): setup steps and "1Key itself contacts nobody", so they read as part of their section.
+- **Step** (640, clamp(1.6rem, 2.3vw, 1.875rem), 1.2): setup steps and "No account, no statistics", so they read as part of their section.
 - **Title** (640, 1.5rem, 1.28): tile and column headings, and the early-release warning at normal weight.
 - **Lead** (420, 1.3125rem, 1.55): introductions and questions, up to 60ch.
 - **Body** (420, 1.1875rem, 1.6): text. No paragraph runs past about 75 characters a line.
@@ -266,14 +267,17 @@ App:
 
 ## Layout
 
-**App.** One column, at most 620px wide, with 20px side gutters (14px at 420px and below). The header with the logo, Lock button and four equal tabs stays at the top. Items sit in one bordered list with a rule between rows. Settings cards sit 10px apart. Dialogs are at most 416px wide with 26px padding. At 700px and below, cards with a menu or several buttons stack. At 420px and below, item buttons move to their own line.
+**App.** One column, at most 620px wide, with 20px side gutters (14px at 420px and below). The header with the logo, Lock button and five equal tabs stays at the top. Items sit in one bordered list with a rule between rows. Settings cards sit 10px apart. Dialogs are at most 416px wide with 26px padding. At 700px and below, cards with a menu or several buttons stack. At 420px and below, item buttons move to their own line.
 
 **Website.** A centred column of at most 1240px, with 32px at each side. This becomes 24px at 900px and below, and 20px at 640px and below. Large sections use roughly 96px to 128px of vertical padding, and 64px to 88px on small screens.
 
-- The website opens on one centred line and two buttons. A panel follows, its top edge already on the first screen, and plays a silent 17.6 second preview of the real app. Phones get their own 4:5 version, so its text stays readable. The panel is at most 960px wide. One round orange play button sits in its bottom right corner, and a click anywhere on it opens the video, also at most 960px wide. A small round pause button appears beside it on hover or keyboard focus. On touch screens it always shows, in the top right corner, which no scene uses. With reduced motion nothing plays by itself and there is no pause button.
-- The proof section shows two panels side by side. The second starts 56px lower.
-- Setup keeps an app window in place while the steps scroll past, at 901px wide and 620px high or more. Smaller screens get a sideways row of screens.
-- The control tiles use twelve columns in a 7 and 5, then 5 and 7 split with a 20px gap. They become one column at 900px and below.
+- The website opens in one space with depth. The line and the four steps of one request scroll on the left as on any page. The real screens stay in view on the right and move nearer or further away: the 1Key window waits in the distance and comes forward when the agent asks, as the real one does.
+- In that space, what is further away is darker, never see-through, and a screen that is being read lies flat and sharp. Below 901px wide or 620px high the screens hold the upper part of the window and the words pass below them. Without scripts, every step shows its own picture. With reduced motion the screens change in place.
+- The video takes the whole width and comes up to full size as it scrolls in. It plays a silent 17.6 second preview while on screen. Phones get their own 4:5 version, so its text stays readable. One round orange play button in the bottom right corner opens the video; a small round pause button appears beside it on hover or keyboard focus, and always shows on touch screens. With reduced motion nothing plays by itself.
+- Windows and Linux each have a section of their own, with four things to choose from. The Windows screens lie one behind the other and the chosen one comes to the front. The Linux terminal is as wide as the page.
+- The API answer is one panel with two buttons, "The API answers" and "The agent receives". Only the bar over the key moves.
+- What 1Key can't do has a band of its own, before the questions and the download.
+- At the end the orange bar grows until it fills the page, and the download panel lies in it, with a half for Windows and one for Linux, each with its own checksums. The warning about the early release stands above both, dark on orange. This is the only large orange area.
 - At 640px and below, the text links in the navigation go away and Download stays.
 - The footer has Contact and GitHub beside the logo. Their addresses come from `website/links.json`, and a link without an address is left out.
 
@@ -323,7 +327,7 @@ Buttons are firm and plain, and one action leads.
 - **App lists:** one hairline border around all rows, 8px corners, a rule between rows.
 - **App cards:** plain surface, hairline border, 8px corners, no shadow. "What leaves this computer" looks like the others.
 - **Notes:** the app gray with an orange line. They say what the person could lose.
-- **Website tiles:** 10px corners and up to 36px of padding. One shows the real API key form, one the passphrase field, one with the Activity page. "1Key itself contacts nobody" is plain text on the page, with no box.
+- **Website pictures:** 10px corners and a hairline. Protection is a plain list with rules beside the real API key form, not a grid of boxes.
 
 ### Saved items and tiles
 
@@ -339,15 +343,21 @@ App fields are 44px high with a control edge and 6px corners. Focus adds a 2px l
 
 ### Navigation
 
-- **App:** four equal text tabs on gray. A slanted orange marker slides under the chosen one. New pages enter from the side their tab is on.
+- **App:** five equal text tabs on gray. A slanted orange marker slides under the chosen one. New pages enter from the side their tab is on.
 - **Website:** a 68px bar with the horizontal logo, four links and Download. It has the page's own colour, and a hairline appears under it as the page moves.
-- **Website example switch:** a gray block (#403d39) slides behind the chosen example. It is not orange.
+- **Website choice lists:** a rule between the entries. The chosen one has cream text and an orange rule above it; the others are stone. Arrow keys move the choice.
 
 ### Permission question
 
-The top band shows a neutral robot, an orange bar and the 1K symbol: 1Key stands between the program and the secret. Below are the question, the facts, the passphrase field and two buttons. The buttons stay visible when the text is long.
+The top band shows a neutral robot, an orange bar and the 1K symbol: 1Key stands between the program and the secret. Below are the question, the facts, the passphrase field and two buttons. The passphrase field and the buttons stay visible, below a rule, however long the text is.
 
 **The Neutral Robot Rule.** The question always shows the robot, never a product logo. A program chooses its own name and could call itself "Claude". The text names what is asking, and the facts show where the request came from. For the same reason, "Using 1Key now" shows a letter, not a logo. Real logos belong to the list where the user connects a product.
+
+### Terminal menu (Linux)
+
+The menu uses the terminal's own colours, light or dark, and adds three things: orange for the chosen line and the 1 of the logo, bold, and a quieter gray. The logo is drawn with block characters, three lines high. The chosen line has a `❯` as well, so it does not depend on colour. One question at a time; the keys that work stand on the last line. Terminals with fewer colours get the nearest ones, and `NO_COLOR` turns them off.
+
+The website shows these screens as text, recorded from the program (`website/terminal/record.mjs`), on #1c1b19, the one shade below the page.
 
 ### Logo
 
@@ -355,14 +365,13 @@ Use the folded 1K symbol, the horizontal lockup or the vertical lockup from `web
 
 ### Pictures
 
-**The Product First Rule.** Large spots show the real app with made-up data,. The logo is flat only, never in 3D, and never larger than a normal header or sign-off mark. This holds for the app, the website, the videos and the ads.
+**The Product First Rule.** Large spots show the real app with made-up data. The logo is flat only, never in 3D, and never larger than a normal header or sign-off mark. This holds for the app, the website, the videos and the ads.
 
 ### Motion
 
 - **Shared ease:** `cubic-bezier(.16, 1, .3, 1)`: a fast start and a soft stop.
 - **App:** colours change in 0.15s, pages enter in 0.3s, the tab marker takes 0.32s and unlocking takes 0.5s. Dialogs arrive in 0.32s and leave in 0.14s. A new item draws its orange bar in 0.7s.
-- **Website:** the opening line types itself in about two seconds behind an orange caret cut at the logo's angle, then the buttons and the preview arrive. Only two lines type: the opening and the statement. Tied to the scroll, the preview grows to its full size and app windows rise into their panels. The agent's answer slides out of the website picture, then the orange bar wipes over the login in 0.9s.
-- **Typed lines** are laid out in full from the start, so nothing below them shifts, and screen readers get the whole sentence at once.
+- **Website:** one moment at the start: the orange bar closes over the word "password", which stays readable, and the window comes forward. Further down, the picture of the walkthrough changes with the step being read, and the orange bar wipes over the login in 0.9s.
 - **The preview** plays only while on screen, has a Pause button, and does not start by itself with reduced motion.
 
 **The At Once Rule.** With reduced motion, every state shows at once. Entrances, slides, wipes and size changes are off, and nothing waits for an animation before it can be read or used.

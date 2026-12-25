@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.1.6 (Windows and Linux, not published yet)
+
+**First version for Linux**
+
+- 1Key for Linux is a menu in the terminal: type `1key`, use the arrow keys. It saves API keys, connects coding agents, asks you when one wants a key, and has backup, codes, activity and settings like the window on Windows. It cannot sign in to websites; that needs the window. See [docs/LINUX.md](docs/LINUX.md).
+- It can install itself as the command `1key`, and updates itself like 1Key for Windows.
+
+**Closed gaps in security**
+
+- Another program could name the certificates that 1Key trusts, through the environment variable `SSL_CERT_FILE` or `SSL_CERT_DIR`. Together with control of the network, it could then have read what 1Key sends to an API, the key included. 1Key now ignores these variables. 0.1.5 and earlier are affected.
+- On Windows, only code signed by Microsoft can now be loaded into any 1Key process that holds or passes on something secret. Before, this held for the window's frame only.
+- A crash can no longer leave a copy of 1Key's memory in a Windows error report.
+- Backup codes copied in 1Key stay out of Windows' clipboard history and off your other devices, and leave the clipboard after a minute. If a key or password you just saved is still in the clipboard, 1Key offers to clear it.
+
+**The window**
+
+- When an agent asks, the box for your passphrase is always in sight. Before, a long question pushed it half out of the window.
+- Together AI's API has a new address, which 1Key now fills in. A key already saved keeps the old one.
+
+**Updates and agents**
+
+- **1Key updates itself.** When a new version is there, 1Key says so in its window: press **Update**, and it downloads the new version, closes, and opens again. You enter your passphrase; everything you saved stays. It installs only what 1Key's maker has signed, and never an older version. From an earlier version, download this one by hand once more.
+- 1Key looks for a new version only if you want it to: with **Check now** in Settings, or once a day if you say yes when it asks. It then fetches one file from its own website and sends nothing you saved. This is the first connection 1Key makes for itself, so its pages no longer say that it contacts nobody.
+- Opening an old downloaded 1Key file after an update opens the new version. Before, the old file would have taken its place.
+- Opening a newer downloaded 1Key while an older one is running asks whether to close the older one. Before, it only showed the old window, so it looked as if the update had not worked.
+- If an agent needs 1Key while it is closed, 1Key's window opens, and the agent tells you to enter your passphrase. Before, the agent could only report an error, and after the 1Key file was moved nobody knew which file to open. If you chose **Quit**, it stays closed until you open it or sign in to Windows again.
+- Opening 1Key now also corrects agents that start another downloaded 1Key file, and entries that Claude Code keeps for a single project. Before, these stopped working when that file was moved or deleted.
+
 ## v0.1.5 (Windows, 2026-12-24)
 
 - New page **Projects**, for apps you build that need an API key. Choose the folder, the command and the keys, and press **Start**: 1Key shows exactly what will run, and asks for your passphrase. The app gets a stand-in for the key that works only in the program 1Key started and in what that starts, and only until it ends. Until 1Key locks, the same start needs no new question.

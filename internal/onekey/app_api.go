@@ -46,6 +46,9 @@ type AppOptions struct {
 	Home func() (string, error)
 	// AgentProxy forwards agents' API requests (Service.AgentResolver).
 	AgentProxy http.Handler
+	// Copy puts text into the clipboard (CopyPrivately), Holds is ClipboardHolds.
+	Copy  func(text string, keep time.Duration) error
+	Holds func(text string, clear bool) (bool, error)
 	// Exe is this program, for the agents' MCP settings.
 	Exe string
 	// StartProject starts a saved project in a terminal window of its own,
@@ -53,10 +56,17 @@ type AppOptions struct {
 	// returns nothing if they do not. Both are nil where there is no window.
 	StartProject func(p Project) error
 	PickFolder   func() (string, error)
+	// Updates finds new versions, and Restart ends 1Key and starts the given
+	// program in its place. Updates is nil where 1Key cannot update itself.
+	Updates *Updater
+	Restart func(exe string)
 	// Terminal: there is no 1Key window (docs/LINUX.md). `1key allow` answers
 	// agents' questions, and websites cannot be opened.
 	Terminal bool
 }
+
+// clipboardKeeps is how long something copied in 1Key stays in the clipboard.
+const clipboardKeeps = time.Minute
 
 // SetApp must be called before serving.
 func (c *ControlServer) SetApp(o AppOptions) { c.app = o }
@@ -170,6 +180,9 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 			}
 			as, qs := s.Agents(ctx)
 			out["open"], out["agents"], out["asks"], out["exe"] = true, as, qs, c.app.Exe
+			if u := c.app.Updates.State(); u != nil {
+				out["update"] = u
+			}
 		}
 		writeJSON(w, 200, out)
 		return true
@@ -305,7 +318,7 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 			fail(err)
 			return true
 		}
-		out := map[string]any{"lock_minutes": max(-1, cfg.LockMinutes), "codes_made": s.CodesMade(), "last_backup": cfg.LastBackup, "backup_dir": "", "large": cfg.LastBackupSize > maxBackupFile/2}
+		out := map[string]any{"lock_minutes": max(-1, cfg.LockMinutes), "codes_made": s.CodesMade(), "last_backup": cfg.LastBackup, "backup_dir": "", "large": cfg.LastBackupSize > maxBackupFile/2, "can_update": c.app.Updates != nil, "updates": cfg.Updates}
 		if c.app.BackupDir != nil {
 			if dir, err := c.app.BackupDir(); err == nil {
 				out["backup_dir"] = dir
@@ -328,6 +341,42 @@ func (c *ControlServer) handleApp(w http.ResponseWriter, r *http.Request, path s
 			return true
 		}
 		writeJSON(w, 200, map[string]string{"ok": "saved"})
+	case page && parts[0] == "updates" && len(parts) == 2 && post && c.app.Updates != nil:
+		out, err := c.handleUpdates(ctx, s, parts[1])
+		if err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, 200, out)
+	case page && strings.HasPrefix(path, "clipboard/") && post:
+		// Secrets go into the clipboard through 1Key and not the page, whose
+		// text Windows would keep in its history and copy to other devices.
+		var b struct {
+			Text string `json:"text"`
+		}
+		if err := decodeBody(r, &b); err != nil {
+			fail(err)
+			return true
+		}
+		if c.app.Copy == nil || c.app.Holds == nil {
+			fail(ErrInternal)
+			return true
+		}
+		holds, err := false, error(nil)
+		switch parts[1] {
+		case "copy":
+			err = c.app.Copy(b.Text, clipboardKeeps)
+		case "holds", "clear":
+			holds, err = c.app.Holds(b.Text, parts[1] == "clear")
+		default:
+			return false
+		}
+		b.Text = ""
+		if err != nil {
+			apiError(w, http.StatusConflict, err.Error())
+			return true
+		}
+		writeJSON(w, 200, map[string]bool{"holds": holds})
 	case page && path == "codes" && post:
 		var b struct {
 			Passphrase string `json:"passphrase"`
@@ -844,4 +893,69 @@ func (c *ControlServer) handleProjects(w http.ResponseWriter, r *http.Request, s
 		return list()
 	}
 	return false
+}
+
+// handleUpdates serves the buttons for updates in the window. None needs the
+// passphrase: all that can be installed is a newer 1Key of the same maker.
+func (c *ControlServer) handleUpdates(ctx context.Context, s *Service, do string) (any, error) {
+	switch do {
+	case "on", "off":
+		var u *Update
+		if do == "on" { // before it is saved, or the daily check would ask at the same time
+			u, _ = c.checkUpdates(ctx, s)
+		}
+		if err := c.changeConfig(s, func(cfg *Config) { cfg.Updates = do }); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": do, "update": u}, nil
+	case "check":
+		u, err := c.checkUpdates(ctx, s)
+		return map[string]any{"update": u}, err
+	case "install":
+		s.AuditEvent(ctx, "onekey.update_fetched", map[string]any{"host": UpdateHost})
+		ctx = context.WithoutCancel(ctx) // goes on after this answer
+		err := c.app.Updates.Install(ctx, func(exe string, u Update) {
+			if exe == "" {
+				s.log.Warn("onekey.update_failed")
+				return
+			}
+			s.AuditEvent(ctx, "onekey.update_installed", map[string]any{"version": u.Version, "from": Version})
+			if c.app.Restart != nil {
+				c.app.Restart(exe)
+			}
+		})
+		return map[string]any{"ok": "started"}, err
+	}
+	return nil, ErrInternal
+}
+
+func (c *ControlServer) checkUpdates(ctx context.Context, s *Service) (*Update, error) {
+	s.AuditEvent(ctx, "onekey.update_checked", map[string]any{"host": UpdateHost}) // before anything is sent
+	return c.app.Updates.Check(ctx)
+}
+
+// WatchUpdates looks for a new version once a day while 1Key is unlocked, if the
+// user turned that on. every is how often it looks whether it is time.
+func (c *ControlServer) WatchUpdates(ctx context.Context, every time.Duration) {
+	if c.app.Updates == nil {
+		return
+	}
+	for t := time.NewTicker(every); ; {
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		s := c.service()
+		if s == nil || s.Locked() || !c.app.Updates.due() {
+			continue
+		}
+		if cfg, err := LoadConfig(s.DataDir()); err != nil || cfg.Updates != "on" {
+			continue
+		}
+		if _, err := c.checkUpdates(ctx, s); err != nil {
+			s.log.Warn("onekey.update_check_failed")
+		}
+	}
 }

@@ -24,20 +24,35 @@
 | The website | `website/src/`, then `node website/build.mjs` |
 | Sign-in forms | `internal/browser/page.js` |
 
-## A new Windows release
+## The key for updates
+
+Installed 1Keys accept only versions signed with one key (`internal/onekey/update.go`).
+`node scripts/update-key.mjs <file>` makes it, once: the private half goes into that file,
+outside the project, the public half into `internal/onekey/updatekey.go`.
+
+* Keep a copy of the file on another device. If it is lost, no installed 1Key can be
+  updated any more; people would have to download the next version by hand.
+* If somebody else may have it, publish a version with a new key at once, and say so.
+* Never change the format of `update-<system>.json` or the meaning of `1key version <number>` (it ends
+  with 0 only for that version): older versions depend on both.
+
+## A new release
 
 1. Set the version in `internal/onekey` (`Version`) and `scripts/build-1key-dist.sh`;
-   add it to CHANGELOG.md.
+   add it to CHANGELOG.md, and up to five short lines for users to `website/update-notes.json`
+   (`notes` for Windows, `linux` for Linux). If the menu looks different, record its screens
+   for the website again: `node website/terminal/record.mjs`.
 2. Run `scripts/check.ps1` and the end-to-end tests ([TESTING.md](TESTING.md)).
-3. `sh scripts/build-1key-dist.sh` builds twice, compares, and writes the program,
-   `SHA256SUMS` and the list of modules to `dist/`.
+3. `sh scripts/build-1key-dist.sh` builds twice, compares, and writes the programs for
+   Windows and Linux (x64, ARM64), `SHA256SUMS` and the list of modules to `dist/`.
 4. Start that very file and use it once by hand.
 5. Create the release on GitHub with the files of `dist/`.
-6. `node website/build.mjs --url https://<address>` checks the program against
-   `SHA256SUMS` and puts both on the site in `website/site/`. Publish that folder. The address now is
+6. `node website/build.mjs --url https://<address> --key <file>` checks the program against
+   `SHA256SUMS`, signs one `downloads/update-<system>.json` for each program, and puts all of it on the site in `website/site/`. Publish that folder. The address now is
    <https://1key-app.vercel.app> (Vercel project `1key-app`): in a copy of the folder,
    `npx vercel link --project 1key-app`, delete the `.env.local` it makes, then
-   `npx vercel deploy --prod`.
+   `npx vercel deploy --prod`. From then on, installed 1Keys offer this version.
+7. In an installed older version, press **Check now** and **Update**.
 
 `SHA256SUMS` proves that a file is whole, not who made it. For that a code-signing
 certificate would be needed.

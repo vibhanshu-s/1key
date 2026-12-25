@@ -110,7 +110,7 @@ func TestStartConsole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := browser.StartConsole(exe, []string{"console-check", out, `a "b" c`}, dir, "test", false); err != nil {
+	if err := browser.StartConsole(exe, []string{"console-check", out, `a "b" c`}, dir, "test", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	var b []byte

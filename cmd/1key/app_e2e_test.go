@@ -186,7 +186,7 @@ func TestAppWithAgent(t *testing.T) {
 	_ = os.WriteFile(ca, up.CAPEM, 0o600)
 	_ = os.MkdirAll(home, 0o700)
 	_ = os.WriteFile(filepath.Join(home, "onekey.json"), []byte(fmt.Sprintf(`{"proxy_port":%d}`, freePort(t))), 0o600)
-	env := append(os.Environ(), "LOCALAPPDATA="+filepath.Join(work, "cache"), "ONEKEY_HOME="+home, "ONEKEY_E2E_HEADLESS=1", "ONEKEY_E2E_LINK_FILE="+link, "ONEKEY_E2E_CA_FILE="+ca, "ONEKEY_E2E_UPSTREAM_ADDR="+up.Addr())
+	env := append(os.Environ(), "LOCALAPPDATA="+filepath.Join(work, "cache"), "ONEKEY_HOME="+home, "ONEKEY_E2E_HEADLESS=1", "ONEKEY_E2E_CLIPBOARD="+filepath.Join(work, "clipboard"), "ONEKEY_E2E_LINK_FILE="+link, "ONEKEY_E2E_CA_FILE="+ca, "ONEKEY_E2E_UPSTREAM_ADDR="+up.Addr())
 	pass := "amber canoe whistle forty"
 	pw, key := canary.NewRegistered("app-password"), canary.NewRegistered("app-key")
 	user := "owner.of.shop@example.test"
@@ -431,7 +431,7 @@ func TestAppBackupRestoreAndLock(t *testing.T) {
 		home, link = filepath.Join(work, name), filepath.Join(work, name+".link")
 		_ = os.MkdirAll(home, 0o700)
 		_ = os.WriteFile(filepath.Join(home, "onekey.json"), []byte(fmt.Sprintf(`{"proxy_port":%d}`, freePort(t))), 0o600)
-		return append(os.Environ(), "LOCALAPPDATA="+filepath.Join(work, name+"-cache"), "ONEKEY_HOME="+home, "ONEKEY_E2E_HEADLESS=1", "ONEKEY_E2E_LINK_FILE="+link, "ONEKEY_E2E_BACKUPS="+saved), home, link
+		return append(os.Environ(), "LOCALAPPDATA="+filepath.Join(work, name+"-cache"), "ONEKEY_HOME="+home, "ONEKEY_E2E_HEADLESS=1", "ONEKEY_E2E_CLIPBOARD="+filepath.Join(work, "clipboard"), "ONEKEY_E2E_LINK_FILE="+link, "ONEKEY_E2E_BACKUPS="+saved), home, link
 	}
 	pass, next := "amber canoe whistle forty", "violet tractor lemon seven"
 	key := canary.NewRegistered("backup-key")
@@ -607,7 +607,7 @@ func TestAppEveryday(t *testing.T) {
 	defer other.Close()
 	taken := other.Addr().(*net.TCPAddr).Port
 	_ = os.WriteFile(filepath.Join(home, "onekey.json"), []byte(fmt.Sprintf(`{"proxy_port":%d}`, taken)), 0o600)
-	env := append(os.Environ(), "LOCALAPPDATA="+filepath.Join(work, "cache"), "ONEKEY_HOME="+home, "ONEKEY_E2E_HEADLESS=1", "ONEKEY_E2E_LINK_FILE="+link, "ONEKEY_E2E_CA_FILE="+ca, "ONEKEY_E2E_UPSTREAM_ADDR="+up.Addr(), "ONEKEY_E2E_USERHOME="+user)
+	env := append(os.Environ(), "LOCALAPPDATA="+filepath.Join(work, "cache"), "ONEKEY_HOME="+home, "ONEKEY_E2E_HEADLESS=1", "ONEKEY_E2E_CLIPBOARD="+filepath.Join(work, "clipboard"), "ONEKEY_E2E_LINK_FILE="+link, "ONEKEY_E2E_CA_FILE="+ca, "ONEKEY_E2E_UPSTREAM_ADDR="+up.Addr(), "ONEKEY_E2E_USERHOME="+user)
 	pass, next := "amber canoe whistle forty", "mango-42" // the shortest allowed
 	key := canary.NewRegistered("everyday-key")
 	app, ui, appOut, exited := startApp(t, bin, env, link, filepath.Join(work, "ui1"))
@@ -623,7 +623,7 @@ func TestAppEveryday(t *testing.T) {
 		t.Fatalf("second start before the setup: %v %s", err, o)
 	}
 	codes := strings.Fields(ui.js(`await wait(()=>shown("#setup-form"));const f=$("#setup-form");set(f.passphrase,` + jsonText(pass) + `);set(f.again,` + jsonText(pass) + `);f.requestSubmit();await wait(()=>shown("#codes-form"));
-		const c=[...$("#codes").children].map(x=>x.textContent);if(!$("#codes-done").textContent.includes("without saving"))throw new Error("does not warn");$("#codes-download").click();if($("#codes-done").textContent!=="Continue")throw new Error("still warns");return c.join(" ")`))
+		const c=[...$("#codes").children].map(x=>x.textContent);if(!$("#codes-done").textContent.includes("without saving"))throw new Error("does not warn");$("#codes-download").click();if($("#codes-done").textContent!=="Continue")throw new Error("still warns");$("#codes-copy").click();await wait(()=>$("#codes-copy").textContent.startsWith("Copied"));return c.join(" ")`))
 	if len(codes) != 6 {
 		t.Fatalf("codes: %d", len(codes))
 	}

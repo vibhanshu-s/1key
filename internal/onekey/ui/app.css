@@ -168,6 +168,8 @@ dialog form, .fields, dialog [data-for], dialog details[open] { display: grid; g
 /* Inside details the grid does not reach its content. */
 dialog details > label { margin-top: 12px; }
 .dialog-text { color: var(--muted); overflow-wrap: anywhere; }
+#dlg-sure-text { white-space: pre-line; }
+#update-ask .actions { flex: none; flex-wrap: nowrap; }
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 .choice { display: grid; gap: 10px; }
 .choice button { border-color: var(--line); display: grid; justify-content: start; justify-items: start; gap: 1px; padding: 16px 18px; text-align: left; border-radius: 8px; }
@@ -189,7 +191,9 @@ dialog details > label { margin-top: 12px; }
 #ask-reason.given::after { content: close-quote; }
 #ask-facts { padding: 11px 14px; border-radius: 6px; border: 1px solid var(--line); }
 #ask-facts dd { font-weight: 600; }
-#dlg-ask .dialog-actions { position: sticky; bottom: -26px; margin: 0 -26px -26px; padding: 14px 26px 20px; background: var(--ground); }
+/* The passphrase and the buttons stay in sight, however long the question is. */
+.ask-foot { position: sticky; bottom: -26px; display: grid; gap: 12px; margin: 0 -26px -26px; padding: 14px 26px 20px; background: var(--ground); border-top: 1px solid var(--line); }
+.ask-foot .dialog-actions { margin-top: 0; }
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
 #page-projects > .hint { margin: 12px 0 0; }
@@ -203,6 +207,7 @@ legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 600; }
 .also input { width: 18px; min-height: 18px; height: 18px; }
 #ask-title:focus { outline: none; }
 .toast { position: fixed; z-index: 20; bottom: 22px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 12px 18px; border-radius: 8px; background: var(--ground); border: 1px solid var(--edge); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), var(--shadow); overflow-wrap: anywhere; pointer-events: none; }
+.toast button { pointer-events: auto; margin: 0 0 0 10px; }
 .toast.err { border-color: var(--danger); color: var(--danger); }
 input[type="file"] { padding: 5px; font-weight: 400; }
 input[type="file"]::file-selector-button { font: inherit; font-weight: 600; margin-right: 10px; padding: 5px 12px; border: 1px solid var(--edge); border-radius: 4px; background: var(--ground); color: var(--ink); cursor: pointer; }

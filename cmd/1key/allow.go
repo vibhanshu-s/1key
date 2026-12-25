@@ -20,7 +20,7 @@ import (
 var desktop = hasDesktop
 
 var (
-	errNoWindow = errors.New("1Key for Linux works in the terminal and has no window. Set it up with `1key init`, start it with `1key run`, and see `1key help` for the rest")
+	errNoWindow = errors.New("1Key for Linux has no window, and its menu needs a terminal. Type `1key` in one. Without a terminal: `1key init` sets it up, `1key run` starts it, and `1key help` shows the rest")
 	errNoSignIn = errors.New("signing in to websites is not available in 1Key for Linux. Use a saved API key with api_request, or 1Key on Windows")
 )
 

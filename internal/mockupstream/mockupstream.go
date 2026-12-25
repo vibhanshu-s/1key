@@ -30,7 +30,7 @@ import (
 // Hosts the mock certificate is valid for.
 var Hosts = []string{
 	"api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com",
-	"openrouter.ai", "api.example.test", "evil.example.test",
+	"openrouter.ai", "api.example.test", "evil.example.test", "1key-app.vercel.app",
 }
 
 // Request is what the mock saw for one call.
@@ -53,8 +53,19 @@ type Server struct {
 	// During, if set, runs while a request is being answered.
 	During atomic.Pointer[func()]
 
-	mu   sync.Mutex
-	reqs []Request
+	mu    sync.Mutex
+	reqs  []Request
+	files map[string][]byte
+}
+
+// Serve makes the mock answer path with body (nil: no longer).
+func (s *Server) Serve(path string, body []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.files == nil {
+		s.files = map[string][]byte{}
+	}
+	s.files[path] = body
 }
 
 // Requests returns a copy of every request received.
@@ -171,12 +182,17 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	s.mu.Lock()
 	s.reqs = append(s.reqs, Request{Host: r.Host, Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Header: r.Header.Clone(), Body: string(body)})
+	file := s.files[r.URL.Path]
 	s.mu.Unlock()
 	if f := s.During.Load(); f != nil {
 		(*f)()
 	}
 	key := ReceivedKey(r.Header)
 	switch {
+	case file != nil:
+		_, _ = w.Write(file)
+	case strings.HasPrefix(r.URL.Path, "/downloads/"):
+		http.NotFound(w, r)
 	case r.URL.Path == "/moved": // signs people in at another address
 		http.Redirect(w, r, "https://openrouter.ai/login", http.StatusFound)
 	case r.URL.Path == "/login": // a small website with a login

@@ -8,6 +8,7 @@ import (
 
 	"1api.local/core/internal/browser"
 	"1api.local/core/internal/gateway"
+	"1api.local/core/internal/onekey"
 )
 
 // e2eBuild reports whether this binary was built with the onekey_e2e tag.
@@ -16,6 +17,9 @@ import (
 const e2eBuild = false
 
 const idleCheck = 5 * time.Second
+
+// updateLook is how often 1Key looks whether a day has passed.
+const updateLook = time.Minute
 
 func idleLimit(d time.Duration) time.Duration { return d }
 func backupDir() (string, error)              { return documentsBackupDir() }
@@ -28,3 +32,11 @@ func applyBrowserHooks(*browser.Options)   {}
 func applyWindowHooks(*browser.Options)    {}
 
 func headless() bool { return false }
+
+func copyPrivately(text string, keep time.Duration) error  { return onekey.CopyPrivately(text, keep) }
+func clipboardHolds(text string, clear bool) (bool, error) { return onekey.ClipboardHolds(text, clear) }
+
+func agentsMayOpen() bool              { return true }
+func userAgrees(msg string) bool       { return askUser(msg) }
+func updateKey() string                { return onekey.UpdateKey }
+func applyUpdateHooks(*onekey.Updater) {}

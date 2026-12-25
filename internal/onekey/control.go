@@ -45,7 +45,7 @@ const (
 )
 
 // Version is the 1Key version string.
-const Version = "0.1.5"
+const Version = "0.1.6"
 
 // ControlServer serves the control API and dashboard.
 type ControlServer struct {

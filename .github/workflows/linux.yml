@@ -25,6 +25,26 @@ jobs:
       - run: go test -v -count=1 -tags onekey_e2e ./cmd/1key -run 'MenuInTerminal|TerminalOnlyWithAgent|FreshMachine'
       # As a normal user 1Key hides its sockets from this one (docs/LINUX.md).
       - run: go test -count=1 -skip 'TestOneKeyNetworkSilence_PRVR01' $(go list ./... | grep -v internal/browser)
-      # By itself, because each of these tests starts browsers of its own.
-      - run: go test -count=1 -parallel 2 ./internal/browser
       - run: go test -c -o silence ./internal/egress && cd internal/egress && sudo env "PATH=$PATH" "GOTOOLCHAIN=$GOTOOLCHAIN" CGO_ENABLED=0 ../../silence -test.v -test.run 'TestOneKeyNetworkSilence_PRVR01'
+  # 1Key for Linux starts no browser (docs/LINUX.md). These are the tests of the
+  # part that Windows uses, with the browsers this computer has.
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+      GOTOOLCHAIN: go1.27.5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: What each browser says when it starts
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          for b in google-chrome chromium chromium-browser microsoft-edge; do
+            for more in "" "--disable-gpu --in-process-gpu --renderer-process-limit=1"; do
+              echo "== $b $more"; readlink -f "/usr/bin/$b" || continue
+              timeout 15 "$b" --headless=new --user-data-dir="$(mktemp -d)" --no-first-run --enable-features=NetworkServiceInProcess2 $more --dump-dom about:blank 2>&1 | head -12 || true
+            done
+          done
+      - run: go test -count=1 -parallel 2 ./internal/browser
